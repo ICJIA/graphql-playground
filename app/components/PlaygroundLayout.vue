@@ -111,15 +111,27 @@
           <UIcon name="i-lucide-rocket" class="text-xs" />
           Quickstart
         </button>
-        <a
-          :href="config.app.repository"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-xs text-[#00DC82] hover:text-[#33E8A0] transition-colors flex items-center gap-1 cursor-pointer"
-        >
-          <UIcon name="i-lucide-github" class="text-sm" />
-          GitHub
-        </a>
+        <div class="flex items-center gap-4 text-xs">
+          <span class="text-gray-400">v{{ config.app.version }}</span>
+          <a
+            :href="`${config.app.repository}/blob/main/CHANGELOG.md`"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-[#00DC82] hover:text-[#33E8A0] transition-colors flex items-center gap-1"
+          >
+            <UIcon name="i-lucide-scroll-text" class="text-sm" />
+            Changelog
+          </a>
+          <a
+            :href="config.app.repository"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-[#00DC82] hover:text-[#33E8A0] transition-colors flex items-center gap-1"
+          >
+            <UIcon name="i-lucide-github" class="text-sm" />
+            GitHub
+          </a>
+        </div>
       </div>
     </main>
 

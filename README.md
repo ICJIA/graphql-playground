@@ -153,6 +153,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 **Settings & Persistence**
 - **Query history** — browse and re-run previously executed queries across all endpoints, with endpoint info shown for each entry
 - **Settings panel** — adjust editor font size, export/import data, clear all saved data (with confirmation)
+- **Status bar** — shows the version, with links to the changelog and the GitHub repository
 - **Quick-start guide** — example endpoints and usage instructions shown on first launch, re-openable anytime via the Quickstart link in the status bar. Append `?quickstart=true` to the URL to force-show for demos.
 - **Full persistence** — everything is saved to `localStorage` and restored when you return. Handles quota errors gracefully with user notification.
 - **Cross-tab sync** — changes in one browser tab (endpoints, workspaces, settings, history) automatically sync to other open tabs
