@@ -9,6 +9,42 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.3.0] - 2026-12-23
+
+Red team / blue team security review. Findings, fixes and open risks are in the [README](README.md#red-team--blue-team-review-december-23-2026).
+
+### Security
+- **Security headers and a hash-based CSP on the HTML** — they were only ever sent with static files
+- **Proxy deadline** — 30 seconds for the whole upstream exchange; cut-off compressed responses no longer hang
+- **SSRF filter** allows only public unicast addresses and checks every address a name resolves to
+- **Session Only mode** removes at startup what 1.2.0 saved, no longer saves results, and redacts named credentials in saved and imported queries, variables and history
+- **Exports** leave out results and named credentials as well as tokens
+- **Imports** are validated; damaged storage can no longer stop the app from loading
+- **Clear All Data** also removes session-only tokens
+- **Copy CURL** masks the bearer token in its on-screen preview
+- **CSV formulas** from untrusted data are defused
+- **Dependencies** updated within their ranges (Nuxt 4.7, Vite 8.4, Nuxt UI 4.13); Node 22.23.4, and 22.22.3 is now the minimum, as Nuxt requires
+
+### Added
+- Brotli responses, public IPv6 endpoints, and use of the proxy from Netlify deploy previews
+- 112 tests (374 total); the proxy and export tests now run the real code instead of copies
+
+### Changed
+- Upstream failures say what went wrong (redirect, timeout, size, HTTP status) instead of "Failed to reach the GraphQL endpoint"
+- Maximum response size is 5 MB, down from 10 MB, to stay under Netlify's 6 MB limit
+- Icons are served by the app instead of `api.iconify.design`
+- The og:image leads the README
+
+### Fixed
+- Reconnecting to a saved endpoint no longer erases its bearer token
+- Hostnames that look like IPv6 prefixes (`fcbarcelona.com`) are no longer blocked
+- YAML downloads are valid and keep string values intact
+
+### Removed
+- `scripts/generate-csp.mjs`, replaced by `server/plugins/security-headers.ts`
+
+---
+
 ## [1.2.0] - 2026-03-16
 
 ### Added

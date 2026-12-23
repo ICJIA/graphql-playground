@@ -33,11 +33,12 @@
           </div>
           <p class="text-xs text-gray-500 leading-relaxed">
             <span v-if="settingsStore.settings.tokenStorage === 'session'">
-              Bearer tokens are stored in session memory and cleared when you close the browser tab. Recommended for
-              sensitive tokens.
+              Bearer tokens are kept for this browser tab only and cleared when you close it. Results are not saved, and
+              values named like credentials (password, token, apiKey) are redacted in saved queries, variables and
+              history. Recommended for sensitive tokens.
             </span>
             <span v-else>
-              Bearer tokens persist in localStorage across browser sessions. Switch to
+              Bearer tokens, results and history persist in localStorage across browser sessions. Switch to
               <strong class="text-gray-400">Session Only</strong>
               if you use sensitive or production tokens.
             </span>
@@ -156,6 +157,7 @@
 
 <script setup lang="ts">
 import { playgroundConfig as config } from '~~/playground.config'
+import { parseImport, sanitizeForExport } from '~/utils/storedData'
 
 const isOpen = defineModel<boolean>('open', { default: false })
 
@@ -170,9 +172,16 @@ const clearConfirmText = ref('')
 function toggleTokenStorage() {
   const next = settingsStore.settings.tokenStorage === 'session' ? 'local' : 'session'
   settingsStore.updateSettings({ tokenStorage: next })
+  if (getTokenStorageMode() !== next) {
+    // Storage is full. Drop the saved workspaces, which are rewritten below, to make room.
+    localStorage.removeItem(config.storageKeys.workspaces)
+    settingsStore.persist()
+  }
   // Re-persist endpoints with the new storage mode
-  const endpointsStore = useEndpointsStore()
-  endpointsStore.persist()
+  useEndpointsStore().persist()
+  // Queries, variables, results and history can hold credentials too
+  useWorkspaceStore().persist()
+  persistHistory()
   toast.add({
     title: next === 'session' ? 'Tokens now stored in session only' : 'Tokens now persist across sessions',
     icon: next === 'session' ? 'i-lucide-shield-check' : 'i-lucide-hard-drive',
@@ -192,7 +201,7 @@ function adjustFontSize(delta: number) {
 
 /**
  * Exports all localStorage data as a JSON file for backup or transfer.
- * Bearer tokens are automatically stripped to prevent accidental credential leakage.
+ * Bearer tokens, results and values named like credentials are left out.
  */
 function exportData() {
   const data: Record<string, any> = {
@@ -201,22 +210,7 @@ function exportData() {
   }
 
   for (const [name, key] of Object.entries(config.storageKeys)) {
-    let value = localStorage.getItem(key)
-
-    // Strip bearer tokens from endpoints to prevent credential leakage
-    if (name === 'endpoints' && value) {
-      try {
-        const endpoints = JSON.parse(value)
-        if (Array.isArray(endpoints)) {
-          const stripped = endpoints.map((ep: any) => ({ ...ep, bearerToken: '' }))
-          value = JSON.stringify(stripped)
-        }
-      } catch {
-        /* keep original value if parse fails */
-      }
-    }
-
-    data[name] = value
+    data[name] = sanitizeForExport(name, localStorage.getItem(key))
   }
 
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
@@ -227,7 +221,7 @@ function exportData() {
   a.click()
   URL.revokeObjectURL(url)
 
-  toast.add({ title: 'Data exported (bearer tokens excluded)', icon: 'i-lucide-check-circle', color: 'success' })
+  toast.add({ title: 'Data exported, without tokens or results', icon: 'i-lucide-check-circle', color: 'success' })
 }
 
 /**
@@ -248,12 +242,16 @@ function importData(event: Event) {
   const reader = new FileReader()
   reader.onload = () => {
     try {
-      const data = JSON.parse(reader.result as string)
+      const sessionOnly = getTokenStorageMode() === 'session'
+      const { endpoints } = useEndpointsStore()
+      const imported = parseImport(reader.result as string, {
+        // In session-only mode tokens stay in sessionStorage and rejoin their endpoints on reload
+        tokens: sessionOnly ? {} : Object.fromEntries(endpoints.map((ep) => [ep.url, ep.bearerToken])),
+        settings: settingsStore.settings
+      })
 
-      for (const [name, key] of Object.entries(config.storageKeys)) {
-        if (data[name]) {
-          localStorage.setItem(key, data[name])
-        }
+      for (const [name, value] of Object.entries(imported)) {
+        localStorage.setItem(config.storageKeys[name as keyof typeof config.storageKeys], value)
       }
 
       toast.add({ title: 'Data imported — reloading', icon: 'i-lucide-check-circle', color: 'success' })
@@ -274,13 +272,16 @@ function cancelClear() {
 }
 
 /**
- * Deletes all playground data from localStorage and reloads the page.
+ * Deletes all playground data from localStorage and sessionStorage and reloads the page.
  */
 function executeClear() {
   if (clearConfirmText.value !== 'DELETE') return
 
   for (const key of Object.values(config.storageKeys)) {
     localStorage.removeItem(key)
+  }
+  for (const key of Object.values(config.sessionStorageKeys)) {
+    sessionStorage.removeItem(key)
   }
 
   toast.add({ title: 'All data cleared — reloading', icon: 'i-lucide-check-circle', color: 'success' })

@@ -1,7 +1,14 @@
 <!-- app/components/ToolbarActions.vue -->
 <template>
   <div class="flex items-center gap-1">
-    <UButton label="HISTORY" variant="ghost" color="neutral" size="xs" class="btn-link-green" @click="historyOpen = true" />
+    <UButton
+      label="HISTORY"
+      variant="ghost"
+      color="neutral"
+      size="xs"
+      class="btn-link-green"
+      @click="historyOpen = true"
+    />
     <UButton label="COPY CURL" variant="ghost" color="neutral" size="xs" class="btn-link-green" @click="copyCurl" />
 
     <HistoryModal v-model:open="historyOpen" @select="onHistorySelect" />
@@ -28,12 +35,6 @@ function copyCurl() {
   const tab = workspaceStore.activeTab
   if (!endpoint || !tab) return
 
-  let curl = `curl -X POST '${shellEscape(endpoint.url)}' \\\n  -H 'Content-Type: application/json'`
-
-  if (endpoint.bearerToken) {
-    curl += ` \\\n  -H 'Authorization: Bearer ${shellEscape(endpoint.bearerToken)}'`
-  }
-
   const body: Record<string, any> = { query: tab.query }
   if (tab.variables?.trim()) {
     try {
@@ -43,12 +44,20 @@ function copyCurl() {
     }
   }
 
-  curl += ` \\\n  -d '${shellEscape(JSON.stringify(body))}'`
+  const buildCurl = (token: string) =>
+    [
+      `curl -X POST '${shellEscape(endpoint.url)}'`,
+      `  -H 'Content-Type: application/json'`,
+      ...(token ? [`  -H 'Authorization: Bearer ${shellEscape(token)}'`] : []),
+      `  -d '${shellEscape(JSON.stringify(body))}'`
+    ].join(' \\\n')
 
-  navigator.clipboard.writeText(curl)
+  navigator.clipboard.writeText(buildCurl(endpoint.bearerToken))
+  // The toast may be on a shared screen: show that a token is there, never the token
+  const curl = buildCurl(endpoint.bearerToken && '••••••')
   const preview = curl.length > 300 ? curl.slice(0, 300) + '...' : curl
   toast.add({
-    title: 'CURL command copied to clipboard',
+    title: endpoint.bearerToken ? 'CURL command copied, with your bearer token' : 'CURL command copied to clipboard',
     description: preview,
     icon: 'i-lucide-check-circle',
     color: 'success',

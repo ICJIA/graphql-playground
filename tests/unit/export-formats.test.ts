@@ -1,155 +1,6 @@
 import { describe, it, expect } from 'vitest'
-
-/**
- * These tests exercise the pure export conversion functions
- * extracted from ResultsPanel.vue's logic.
- *
- * Since the functions are defined inside the SFC, we replicate
- * the logic here to test the conversion algorithms directly.
- */
-
-// --- Replicated helpers (same logic as ResultsPanel.vue) ---
-
-function flattenObject(obj: any, prefix = ''): Record<string, any> {
-  const result: Record<string, any> = {}
-  for (const [key, value] of Object.entries(obj)) {
-    const path = prefix ? `${prefix}.${key}` : key
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      Object.assign(result, flattenObject(value, path))
-    } else if (Array.isArray(value)) {
-      if (value.length > 0 && typeof value[0] === 'object') {
-        result[path] = JSON.stringify(value)
-      } else {
-        result[path] = value.join(', ')
-      }
-    } else {
-      result[path] = value
-    }
-  }
-  return result
-}
-
-function extractRows(data: any): Record<string, any>[] {
-  if (!data) return []
-  if (data.data && typeof data.data === 'object') {
-    for (const value of Object.values(data.data)) {
-      if (Array.isArray(value) && value.length > 0 && typeof value[0] === 'object') {
-        return value.map((item: any) => flattenObject(item))
-      }
-    }
-    return [flattenObject(data.data)]
-  }
-  if (Array.isArray(data)) {
-    return data.map((item: any) => (typeof item === 'object' ? flattenObject(item) : { value: item }))
-  }
-  return [flattenObject(data)]
-}
-
-function getColumns(rows: Record<string, any>[]): string[] {
-  const cols = new Set<string>()
-  for (const row of rows) {
-    for (const key of Object.keys(row)) {
-      cols.add(key)
-    }
-  }
-  return [...cols]
-}
-
-function escapeCsvField(value: any): string {
-  const str = value == null ? '' : String(value)
-  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-    return `"${str.replace(/"/g, '""')}"`
-  }
-  return str
-}
-
-function toCsv(data: any): string {
-  const rows = extractRows(data)
-  if (rows.length === 0) return ''
-  const columns = getColumns(rows)
-  const header = columns.map(escapeCsvField).join(',')
-  const body = rows.map((row) => columns.map((col) => escapeCsvField(row[col])).join(',')).join('\n')
-  return `${header}\n${body}`
-}
-
-function toMarkdownTable(data: any): string {
-  const rows = extractRows(data)
-  if (rows.length === 0) return '_No tabular data_'
-  const columns = getColumns(rows)
-  const header = `| ${columns.join(' | ')} |`
-  const separator = `| ${columns.map(() => '---').join(' | ')} |`
-  const body = rows
-    .map(
-      (row) =>
-        `| ${columns
-          .map((col) => {
-            const val = row[col]
-            const str = val == null ? '' : String(val)
-            return str.replace(/\|/g, '\\|').replace(/\n/g, ' ')
-          })
-          .join(' | ')} |`
-    )
-    .join('\n')
-  return `${header}\n${separator}\n${body}`
-}
-
-function toYaml(data: any, indent = 0): string {
-  const pad = '  '.repeat(indent)
-  if (data == null) return `${pad}null`
-  if (typeof data === 'boolean') return `${pad}${data}`
-  if (typeof data === 'number') return `${pad}${data}`
-  if (typeof data === 'string') {
-    if (
-      data.includes('\n') ||
-      data.includes(': ') ||
-      data.includes('#') ||
-      data.startsWith('{') ||
-      data.startsWith('[') ||
-      data.startsWith('"') ||
-      data.startsWith("'") ||
-      data === '' ||
-      data === 'true' ||
-      data === 'false' ||
-      data === 'null' ||
-      /^\d/.test(data)
-    ) {
-      return `${pad}"${data.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n')}"`
-    }
-    return `${pad}${data}`
-  }
-  if (Array.isArray(data)) {
-    if (data.length === 0) return `${pad}[]`
-    return data
-      .map((item) => {
-        if (typeof item === 'object' && item !== null) {
-          const inner = toYaml(item, indent + 1).trimStart()
-          return `${pad}- ${inner}`
-        }
-        return `${pad}- ${typeof item === 'string' ? toYaml(item, 0).trim() : item}`
-      })
-      .join('\n')
-  }
-  if (typeof data === 'object') {
-    const entries = Object.entries(data)
-    if (entries.length === 0) return `${pad}{}`
-    return entries
-      .map(([key, value]) => {
-        if (typeof value === 'object' && value !== null) {
-          return `${pad}${key}:\n${toYaml(value, indent + 1)}`
-        }
-        return `${pad}${key}: ${toYaml(value, 0).trim()}`
-      })
-      .join('\n')
-  }
-  return `${pad}${String(data)}`
-}
-
-function toTypeScript(data: any): string {
-  const json = JSON.stringify(data, null, 2)
-  return `export const queryResult = ${json} as const;\n`
-}
-
-// --- Tests ---
+import { parse } from 'yaml'
+import { extractRows, flattenObject, toCsv, toMarkdownTable, toTypeScript, toYaml } from '../../app/utils/exportFormats'
 
 describe('flattenObject', () => {
   it('flattens nested objects with dot notation', () => {
@@ -243,6 +94,16 @@ describe('toCsv', () => {
   it('returns empty string for null data', () => {
     expect(toCsv(null)).toBe('')
   })
+
+  it('defuses spreadsheet formulas but leaves numbers alone', () => {
+    const csv = toCsv({ data: { items: [{ a: '=1+1', b: '@SUM(A1)', c: '+1', d: '-x', e: -5 }] } })
+    expect(csv.split('\n')[1]).toBe("'=1+1,'@SUM(A1),'+1,'-x,-5")
+  })
+
+  it('quotes a formula that also needs CSV quoting', () => {
+    const csv = toCsv({ data: { items: [{ a: '=HYPERLINK("http://x","y")' }] } })
+    expect(csv).toContain(`"'=HYPERLINK(""http://x"",""y"")"`)
+  })
 })
 
 describe('toMarkdownTable', () => {
@@ -310,6 +171,50 @@ describe('toYaml', () => {
     const yaml = toYaml({ meta: {} })
     expect(yaml).toContain('meta:')
     expect(yaml).toContain('{}')
+  })
+})
+
+describe('toYaml round trip', () => {
+  const strings = [
+    'yes',
+    'no',
+    '~',
+    'Null',
+    'True',
+    '- item',
+    '* star',
+    '& amp',
+    '! bang',
+    '@handle',
+    '`tick`',
+    '%dir',
+    '> quote',
+    '| pipe',
+    '? q',
+    'key:',
+    'a: b',
+    '-1.5',
+    '.5',
+    '1e3',
+    '2026-01-01',
+    ' lead',
+    'trail ',
+    'tab\there',
+    'cr\rhere',
+    'plain text',
+    "it's fine",
+    ', x',
+    '=1',
+    '',
+    '# hash',
+    'new\nline',
+    'naïve café',
+    'back\\slash "q"'
+  ]
+
+  it.each(strings)('gives %j back unchanged from a YAML parser', (value) => {
+    const data = { data: { value, list: [value], [value || 'k']: 1 } }
+    expect(parse(toYaml(data))).toEqual(data)
   })
 })
 
