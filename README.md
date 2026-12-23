@@ -1,10 +1,10 @@
+![ICJIA GraphQL Playground](public/og-image.png)
+
 # ICJIA GraphQL Playground
 
 A modern, configurable GraphQL playground built with Nuxt 4, Nuxt UI 4, and CodeMirror 6. Works with **any public GraphQL endpoint** and supports **bearer token authentication** for secured APIs. Solves the CORS problem with a built-in serverless proxy.
 
-**Live:** [https://playground.icjia.app](https://playground.icjia.app) | [Changelog](CHANGELOG.md)
-
-![ICJIA GraphQL Playground](public/og-image.png)
+**Live:** [https://playground.icjia.app](https://playground.icjia.app) | [Changelog](CHANGELOG.md) | [Security review, December 23, 2026](#red-team--blue-team-review-december-23-2026)
 
 ![ICJIA GraphQL Playground screenshot](public/screenshot.png)
 
@@ -106,7 +106,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Quick-start guide | No | Yes — example endpoints and keyboard shortcuts on launch, re-openable via status bar |
 | Modern UI framework | Custom CSS | Nuxt UI 4 component library |
 | Theme | Legacy dark theme | Modern dark theme with Tailwind CSS v4 |
-| Test suite | None | 262 tests (unit, component, API) via Vitest |
+| Test suite | None | 338 tests (unit, component, API) via Vitest |
 
 ---
 
@@ -172,7 +172,7 @@ https://rickandmortyapi.com/graphql
 
 ### Run locally
 
-**Prerequisites:** Node.js 22+ and Yarn 1.22+ (preferred) or npm.
+**Prerequisites:** Node.js 22.18+ and Yarn 1.22+ (preferred) or npm.
 
 ```bash
 # Clone the repo
@@ -200,7 +200,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 | Tool | Version | Notes |
 |------|---------|-------|
-| Node.js | 22.14.0+ | An `.nvmrc` file is included — run `nvm use` to switch |
+| Node.js | 22.18+ | An `.nvmrc` file is included — run `nvm use` to switch |
 | Yarn | 1.22.22 | **Preferred.** npm also works. |
 | Git | Any recent version | For cloning and version control |
 
@@ -254,7 +254,7 @@ The build outputs to `.output/` and includes both the static SPA and the Netlify
 
 ### Run tests
 
-The project includes 262 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
+The project includes 338 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
 
 ```bash
 # Run all tests
@@ -267,13 +267,16 @@ yarn test:watch
 | Suite | Tests | What it covers |
 |-------|-------|----------------|
 | `tests/unit/playground-config.test.ts` | 17 | Config structure, URLs, security settings, storage keys, defaults, example queries |
-| `tests/unit/stores.test.ts` | 52 | Real Pinia store instances — endpoints (add, remove, sort, persist, bearer tokens), workspaces (tabs, auto-naming, close protection, getters), settings (update, reset, defaults) |
+| `tests/unit/stores.test.ts` | 53 | Real Pinia store instances — endpoints (add, remove, sort, persist, bearer tokens), workspaces (tabs, auto-naming, close protection, getters), settings (update, reset, defaults) |
 | `tests/unit/useGraphQL.test.ts` | 19 | Query execution, result storage, variable parsing (valid/invalid JSON), bearer token headers, error handling, history recording, isExecuting lifecycle |
 | `tests/unit/useSchema.test.ts` | 20 | Schema introspection, SDL generation, type counting, computed types, abort handling, exponential backoff retry, endpoint change guards, toast notifications |
 | `tests/unit/storage-safety.test.ts` | 6 | localStorage quota handling (safePersist), cross-tab synchronization (syncFromStorage for endpoints, workspaces, settings) |
 | `tests/unit/useHistory.test.ts` | 7 | History CRUD, entry limits, localStorage sync, clear |
-| `tests/unit/export-formats.test.ts` | 26 | CSV, Markdown, YAML, TypeScript export — flattening, escaping, edge cases |
-| `tests/api/graphql-proxy.test.ts` | 64 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, redirect protection, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
+| `tests/unit/export-formats.test.ts` | 62 | CSV, Markdown, YAML, TypeScript export — flattening, escaping, spreadsheet formulas, YAML round trips through a real parser |
+| `tests/unit/stored-data.test.ts` | 14 | Secret redaction, session-only storage, damaged storage, export and import validation |
+| `tests/unit/security-headers.test.ts` | 2 | Content Security Policy script hashes and fixed security headers |
+| `tests/api/graphql-proxy.test.ts` | 67 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, resource limits, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
+| `tests/api/proxy-handler.test.ts` | 24 | The real request handler and upstream client against local servers: origin checks, SSRF gaps, redirects, cut-off and trickling responses, decompression limits, logging |
 | `tests/components/WelcomeGuide.test.ts` | 9 | Rendering, example endpoints, manual endpoint option, emit events, content, modal prop styling |
 | `tests/unit/seo.test.ts` | 34 | SEO asset validation (OG image PNG integrity, file sizes), meta tag coverage (OG, Twitter Card, theme-color, author, keywords), link tags (canonical, favicon), @nuxtjs/seo module config (sitemap, robots, ogImage/schemaOrg disabled), HTML attributes |
 | `tests/components/ResultsPanel.test.ts` | 4 | Placeholder state, results display, button visibility |
@@ -318,7 +321,7 @@ The project includes a `netlify.toml` that configures everything automatically.
 4. Netlify auto-detects the build settings from `netlify.toml`:
    - Build command: `yarn build`
    - Publish directory: `dist`
-   - Node version: 22.14.0
+   - Node version: 22.23.4
 5. Click "Deploy" — your site goes live in about 30 seconds
 
 Every push to `main` will trigger a new deploy automatically.
@@ -416,7 +419,7 @@ This project uses a single serverless function: **`/api/graphql-proxy`** (source
 2. The function validates the request (checks origin, URL format, SSRF protection, query size).
 3. If validation passes, the function makes its own HTTP request to the target GraphQL API — this is server-to-server, so CORS restrictions don't apply.
 4. The function returns the API response to your browser.
-5. The function's execution context is destroyed — nothing is saved, logged, or retained.
+5. The function keeps nothing about the request except one log line: the target hostname, operation name, query length, status, duration and client IP. Tokens, queries, variables and responses are never logged.
 
 **Why can't this be a static site?** A static site (HTML, CSS, JS only) has no server-side code. Without the proxy function, the browser would need to call the target API directly — and the browser's [Same-Origin Policy](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy) would block the request unless the target API explicitly allows your domain via CORS headers. Most GraphQL APIs don't do this for arbitrary origins.
 
@@ -441,7 +444,7 @@ Step 2: Netlify proxy → Target API (HTTPS)
 - **Both hops are HTTPS in production.** The token is encrypted in transit on both legs. The proxy enforces HTTPS-only endpoints in production — HTTP targets are rejected.
 - **The token never appears in a URL or query string.** It's always in the POST body (Leg 1) or an HTTP header (Leg 2), never in a place that could be cached by browsers, logged by CDNs, or exposed in referrer headers.
 - **The proxy is stateless.** The token passes through memory only — it is not logged, stored, or persisted on the Netlify server. After the response is returned, the function's execution context is destroyed.
-- **Origin-locked.** The proxy only accepts requests from the playground app itself (origin validation). An attacker cannot call the proxy from a different site to intercept or replay tokens.
+- **Origin-checked.** Another website cannot use the proxy through a visitor's browser. (A script outside a browser can; see [accepted risks](#open-and-accepted).)
 
 **What this does NOT protect against:**
 
@@ -467,25 +470,61 @@ To clear all saved data, use the Settings panel (gear icon > Danger Zone) or ope
 
 ## Security
 
+### Red team / blue team review, December 23, 2026
+
+The red team attacked version 1.2.0: its source, the live site, the built Netlify function and the running app in a browser. The blue team fixed what it found in version 1.3.0, then replayed the attacks against the new build. No critical flaw was found, and no way to run script in the page or to reach a private network. Every fix has a regression test unless noted.
+
+#### Findings and fixes
+
+| # | Severity | Finding | Fix | Status |
+|---|----------|---------|-----|--------|
+| 1 | Medium | **The page had no CSP, clickjacking or referrer protection.** Netlify applies `netlify.toml` headers only to static files, and a function serves the HTML. The CSP build script looked in a folder the Netlify build never creates. | A server plugin sets the headers on every function response and a hash-based CSP on the HTML. | Fixed |
+| 2 | Medium | **An endpoint could hold the proxy open.** A compressed response that was cut off never finished, and a slow trickle ignored the 30-second timeout. | One deadline covers the whole exchange, and stream errors end the request. | Fixed |
+| 3 | Medium | **Credentials were saved outside the token field.** Passwords in variables, and tokens returned by login mutations, went into `localStorage` even in Session Only mode, and into export files. | Session Only no longer saves results and redacts named credentials. Exports always do both. | Fixed |
+| 4 | Medium | **"Clear All Data" left bearer tokens behind** in Session Only mode. | It clears `sessionStorage` too. | Fixed (checked in a browser, no automated test) |
+| 5 | Medium | **A malformed import file broke the app for good.** It showed an error page on every load until browser storage was cleared by hand. | Imports are validated first, and damaged storage loads as empty. | Fixed |
+| 6 | Low | **The SSRF filter had gaps**: carrier-grade NAT, multicast, reserved, NAT64, 6to4 and hex-form mapped addresses. It also blocked real sites such as `fcbarcelona.com`, reading the name as an IPv6 address. | Only public unicast addresses pass, and names are judged by what they resolve to. | Fixed |
+| 7 | Low | **Copy CURL showed the bearer token on screen** for seven seconds. | The preview masks it. The copied command still includes it, and says so. | Fixed (checked in a browser, no automated test) |
+| 8 | Low | **Reconnecting to a saved endpoint erased its token**, as did opening it from the Quickstart page. | The saved token is kept. | Fixed |
+| 9 | Low | **Every visit contacted a third party**, `api.iconify.design`, for icons. | Icons ship with the app. | Fixed (checked in a browser, no automated test) |
+| 10 | Low | **CSV downloads could carry spreadsheet formulas** from an untrusted API, and YAML downloads could be invalid or change values. | Formulas are defused, and YAML strings are quoted unless plainly safe. | Fixed |
+| 11 | Low | **A malformed `Referer` or empty body caused an unhandled error**, and a rejected URL was logged as typed. | Both get a clean 403 or 400, and rejected URLs are not logged. | Fixed |
+| 12 | Low | **Outdated dependencies**: `yarn audit` counted 13 critical and 200 high advisories, mostly in build tools. None was found to be exploitable on the live site. | All packages updated within their ranges, and Node 22.14.0 to 22.23.4. Now 0 critical and 22 high, all in build-time packages (`tar`, `parse5`) that need major upgrades upstream. | Mostly fixed |
+| 13 | Process | **The proxy and export tests checked copies of the code**, so they passed whatever the real code did. | The code moved into modules that the tests import. | Fixed |
+
+#### Open and accepted
+
+| Severity | Risk | Status |
+|----------|------|--------|
+| Medium | **Anyone can use the proxy from a script** by sending the right `Origin` header. It relays JSON POST requests to public HTTPS URLs with `graphql` in the path. | Accepted: an open tool has no login. A domain allowlist (below) would close it. |
+| Medium | **The rate limit is approximate**, because each function instance counts separately. | Open: needs a Netlify rate limiting rule. |
+| Low | **Tokens are saved in `localStorage` by default.** Session Only is one click away in Settings. | Open: a product decision. |
+| Low | **Nothing runs the tests or a dependency audit automatically.** | Open: needs a CI workflow. |
+
+#### What held
+
+No HTML injection from API responses (Vue escapes everything, and there is no `v-html`), header injection, redirects to internal addresses, DNS rebinding, private addresses written in decimal, hex or IPv6 form, and shell injection through Copy CURL.
+
 ### Proxy hardening
 
 The serverless proxy at `/api/graphql-proxy` includes multiple security measures to prevent abuse:
 
 | Protection | Description |
 |------------|-------------|
-| **Origin validation** | The proxy only accepts requests from the playground app itself. External sites, scripts, and `curl` commands cannot use the proxy in production. Enforced via `Origin` / `Referer` header checking against an allowlist. |
+| **Origin validation** | In production the proxy accepts requests only from an allowlisted origin or from the host that served the app (so deploy previews work). This stops other websites from using it through a visitor's browser. It is not authentication: `curl` can send any `Origin` header. |
 | **GraphQL path check** | The target endpoint URL must contain `graphql` in the path. This prevents the proxy from being used as a general-purpose HTTP relay. |
 | **HTTPS enforcement** | In production, only HTTPS endpoints are allowed. HTTP is permitted in development only. |
-| **SSRF protection** | Requests to `localhost`, `127.0.0.1`, `0.0.0.0`, `[::1]`, private IPv4 ranges (`10/8`, `127/8`, `172.16/12`, `192.168/16`), link-local / cloud metadata (`169.254/16`), IPv6 loopback (`::1`), IPv6 unique local (`fc00::/7`), IPv6 link-local (`fe80::/10`), and IPv6-mapped private addresses (`::ffff:*`) are all blocked. |
+| **SSRF protection** | Only public unicast addresses are allowed. Every IPv4 range in the IANA special-purpose registry is blocked (loopback, private, link-local and cloud metadata, carrier-grade NAT, multicast, reserved), as is every IPv6 address outside `2000::/3` and those that embed an IPv4 address (IPv4-mapped, NAT64, 6to4). A hostname is refused if *any* address it resolves to is blocked. |
 | **DNS-pinned requests** | The proxy resolves the hostname via DNS, validates the resolved IP against all private/reserved ranges, then connects directly to that resolved IP for the actual request. This eliminates DNS rebinding (TOCTOU) attacks where a second DNS lookup could return a different IP. TLS certificates still validate correctly via SNI (`servername`). |
 | **Redirect blocking** | The proxy does not follow HTTP redirects (native `http`/`https` modules don't follow redirects by default). This prevents attackers from using a public domain that 302-redirects to internal services (e.g., cloud metadata endpoints). |
 | **Header allowlist** | Only safe headers are forwarded: `Authorization`, `Content-Type`, `Accept`, `X-API-Key`, `X-Request-ID`. All other headers are silently dropped. Header values containing CRLF or null bytes are rejected to prevent header injection. |
 | **Shell-safe CURL export** | The "Copy CURL" feature escapes all user-controlled values (URL, bearer token, query body) to prevent shell injection when the command is pasted into a terminal. |
 | **Query size limit** | Queries exceeding 100KB are rejected with a `413` response. |
-| **Request timeout** | Upstream requests time out after 30 seconds. |
+| **Request deadline** | The whole upstream exchange must finish within 30 seconds, however slowly the data arrives. |
+| **Response size limit** | Responses over 5 MB after decompression are rejected with a `413` (Netlify's own limit is 6 MB). |
 | **POST only** | The proxy only accepts POST requests (enforced by Nitro's `.post.ts` file naming). |
-| **Security headers** | All responses include `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, HSTS, CSP, `Referrer-Policy`, and `Permissions-Policy`. See [HTTP security headers](#http-security-headers) below. |
-| **Token export stripping** | The Settings > Export Data function automatically removes all bearer tokens from the exported JSON to prevent accidental credential leakage. |
+| **Security headers** | The HTML, the proxy and static files all carry security headers, and the HTML has a hash-based CSP. See [HTTP security headers](#http-security-headers) below. |
+| **Clean exports** | Settings > Export Data leaves out bearer tokens and query results, and redacts values named like credentials (`password`, `token`, `apiKey`, `jwt`…) in queries, variables and history. |
 
 All security constants are defined in `playground.config.ts` (project root) and imported by the proxy at build time.
 
@@ -507,7 +546,7 @@ This project is deployed on Netlify, which provides additional platform-level pr
 ### What the proxy does NOT protect against
 
 - **Authentication bypass** — The proxy forwards your bearer token to the target API. If the API is misconfigured (e.g., allows unauthenticated writes), the proxy won't stop you. **Security is the target API's responsibility** (e.g., Strapi's role-based permissions).
-- **Per-user rate limiting** — There is no per-user rate limiting in the proxy itself. Netlify applies platform-level limits to serverless functions. The Pro plan is more than sufficient for team use.
+- **Determined abuse** — The proxy allows 60 requests a minute per IP address, but counts them in the memory of each function instance, so the limit is approximate. A hard limit needs a Netlify rate limiting rule.
 - **Domain allowlisting** — By default, the proxy allows requests to any public HTTPS endpoint with `graphql` in the path. If you want to restrict it to specific domains, add an allowlist in `playground.config.ts`:
 
 ```typescript
@@ -528,7 +567,7 @@ if (!ALLOWED_DOMAINS.includes(parsedUrl.hostname)) {
 
 ### HTTP security headers
 
-The `netlify.toml` configures the following security headers on all responses:
+Netlify applies `netlify.toml` headers only to static files. The app's HTML and API come from a function, so `server/plugins/security-headers.ts` sets the same headers there, and adds the Content Security Policy:
 
 | Header | Value | Purpose |
 |--------|-------|---------|
@@ -537,15 +576,17 @@ The `netlify.toml` configures the following security headers on all responses:
 | `Strict-Transport-Security` | `max-age=31536000; includeSubDomains` | Forces HTTPS for one year, including subdomains |
 | `Referrer-Policy` | `strict-origin-when-cross-origin` | Limits referrer leakage to origin-only for cross-origin requests |
 | `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` | Disables unused browser APIs |
-| `Content-Security-Policy` | See `netlify.toml` | Restricts script/style sources to self + inline, limits connect to self + HTTPS, blocks frame ancestors |
+| `Content-Security-Policy` | Built per page in `server/utils/security-headers.ts` | Scripts: same origin plus the SHA-256 hash of each inline script Nuxt writes, no `unsafe-inline`. Connections, fonts and images: same origin only. No framing, plugins or `<base>` |
 
 All `target="_blank"` links include `rel="noopener noreferrer"` to prevent reverse tabnapping.
 
 ### Client-side security
 
 - **Bearer tokens are stored in `localStorage`** — this is acceptable for a developer tool but means any JavaScript on the page can read them. Do not use this tool on shared or untrusted machines with production API tokens. See [How the bearer token is transmitted](#how-the-bearer-token-is-transmitted) above for the full security analysis.
-- **Bearer tokens are stripped from exports** — when you export your data via Settings > Export Data, all bearer tokens are automatically removed from the exported JSON file to prevent accidental credential leakage.
-- **No server-side storage** — the Netlify function is stateless. Nothing is logged or persisted on the server. Tokens exist in function memory only for the duration of a request.
+- **Session Only token storage** (Settings) keeps tokens in `sessionStorage`, stops saving query results, and redacts values named like credentials in saved queries, variables and history. In the default Persistent mode all of these are saved in `localStorage`.
+- **Imports are validated** — malformed data is refused, tokens in the file are ignored, and an import cannot turn Session Only off.
+- **No server-side storage** — the Netlify function is stateless. Tokens exist in function memory only for the duration of a request. Its logs record the target hostname, operation name, query length, status, duration and client IP, never tokens, queries or responses.
+- **No third parties** — icons and fonts are served by the app itself.
 
 ---
 
@@ -582,15 +623,20 @@ graphql-playground/
 │   │   ├── workspace.ts          # Pinia store: per-endpoint workspaces
 │   │   └── settings.ts           # Pinia store: user preferences
 │   ├── utils/
-│   │   └── storage.ts            # Safe localStorage writes with quota handling
+│   │   ├── storage.ts            # Safe localStorage writes with quota handling
+│   │   ├── storedData.ts         # Shape checks, secret redaction, export and import
+│   │   └── exportFormats.ts      # CSV, Markdown, YAML and TypeScript conversion
 │   ├── types/
 │   │   └── index.ts              # TypeScript interfaces
 │   ├── pages/
 │   │   └── index.vue             # Single page entry point
 │   └── app.vue                   # Root app component with UApp wrapper
 ├── server/
-│   └── api/
-│       └── graphql-proxy.post.ts # Serverless CORS proxy with security hardening
+│   ├── api/
+│   │   └── graphql-proxy.post.ts # Serverless CORS proxy with security hardening
+│   ├── plugins/
+│   │   └── security-headers.ts   # Security headers and CSP on function responses
+│   └── utils/                    # SSRF rules, upstream client, CSP builder
 ├── tests/                        # Vitest test suites
 │   ├── unit/                     # Store, composable, and config tests
 │   ├── components/               # Vue component tests
@@ -607,7 +653,7 @@ graphql-playground/
 ├── package.json                  # Dependencies and scripts
 ├── CHANGELOG.md                  # Version history (semantic versioning)
 ├── LICENSE                       # MIT license
-├── .nvmrc                        # Node.js version (22.14.0)
+├── .nvmrc                        # Node.js version (22.23.4)
 └── yarn.lock                     # Dependency lock file
 ```
 
@@ -617,17 +663,17 @@ graphql-playground/
 
 | Technology | Version | Purpose |
 |------------|---------|---------|
-| [Nuxt](https://nuxt.com) | 4.3.x | Vue meta-framework (SPA mode, server routes, auto-imports) |
+| [Nuxt](https://nuxt.com) | 4.7.x | Vue meta-framework (SPA mode, server routes, auto-imports) |
 | [Vue](https://vuejs.org) | 3.5.x | Reactive UI framework |
-| [Nuxt UI](https://ui.nuxt.com) | 4.4.x | Component library (buttons, modals, inputs, slideouts, toasts) |
+| [Nuxt UI](https://ui.nuxt.com) | 4.13.x | Component library (buttons, modals, inputs, slideouts, toasts) |
 | [Tailwind CSS](https://tailwindcss.com) | 4.x | Utility-first CSS framework |
 | [CodeMirror](https://codemirror.net) | 6.x | Code editor with GraphQL syntax highlighting and autocomplete |
 | [cm6-graphql](https://www.npmjs.com/package/cm6-graphql) | 0.2.x | GraphQL language support for CodeMirror 6 |
 | [graphql](https://www.npmjs.com/package/graphql) | 16.x | GraphQL schema parsing, introspection, prettify |
 | [Pinia](https://pinia.vuejs.org) | 3.x | State management with localStorage persistence |
 | [splitpanes](https://antoniandre.github.io/splitpanes/) | 4.x | Resizable split pane layout |
-| [Nitro](https://nitro.build) | 2.13.x | Server engine (powers the proxy function) |
-| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (262 tests) |
+| [Nitro](https://nitro.build) | 2.14.x | Server engine (powers the proxy function) |
+| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (338 tests) |
 | [ESLint](https://eslint.org) | 10.x | Linting via [@nuxt/eslint](https://eslint.nuxt.com/) with Prettier integration |
 | [Prettier](https://prettier.io) | 3.x | Code formatting (no semis, single quotes, 120 char width) |
 | [Netlify](https://www.netlify.com) | — | Hosting (static files + serverless functions) |
