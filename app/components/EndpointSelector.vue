@@ -41,13 +41,7 @@
         :color="urlError ? 'error' : undefined"
         @keydown.enter="connectToEndpoint"
       />
-      <UButton
-        label="Connect"
-        color="primary"
-        :loading="isConnecting"
-        :disabled="!newUrl.trim()"
-        @click="connectToEndpoint"
-      />
+      <UButton label="Connect" color="primary" :loading="isConnecting" @click="connectToEndpoint" />
       <UButton
         v-if="endpointsStore.endpoints.length > 0"
         icon="i-lucide-x"
@@ -88,6 +82,7 @@ import { buildRequestHeaders } from '~/utils/requestHeaders'
 const endpointsStore = useEndpointsStore()
 const workspaceStore = useWorkspaceStore()
 const toast = useToast()
+const askForEndpoint = inject<() => void>('askForEndpoint')!
 
 const isEditing = ref(false)
 const isConnecting = ref(false)
@@ -180,7 +175,7 @@ async function connectToEndpoint() {
     new URL(url)
   } catch {
     urlError.value = 'Invalid URL format'
-    toast.add({ title: 'Invalid URL format', icon: 'i-lucide-x-circle', color: 'error' })
+    askForEndpoint()
     return
   }
 

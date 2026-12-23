@@ -158,6 +158,7 @@ import {
 const schemaState = inject<ReturnType<typeof useSchema>>('schemaState')!
 const endpointsStore = useEndpointsStore()
 const toast = useToast()
+const askForEndpoint = inject<() => void>('askForEndpoint')!
 
 const isOpen = ref(false)
 const activeView = ref<'docs' | 'schema'>('docs')
@@ -165,6 +166,7 @@ const search = ref('')
 const typesExpanded = ref(false)
 
 function openPanel(view: 'docs' | 'schema') {
+  if (!endpointsStore.activeEndpoint) return askForEndpoint()
   isOpen.value = true
   activeView.value = view
 }

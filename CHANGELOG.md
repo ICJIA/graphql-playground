@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.1] - 2026-12-23
+
+### Fixed
+- **Without an endpoint, the app now says that one is needed** and offers the sample endpoints as buttons. This covers Connect with an empty or invalid address, the run shortcut, and the Docs and Schema buttons, which did nothing or opened an empty panel
+
 ## [1.5.0] - 2026-12-23
 
 ### Added
