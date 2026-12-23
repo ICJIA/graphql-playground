@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.5.0] - 2026-12-23
+
+### Added
+- The status bar shows the version and links to the changelog, next to the GitHub link
+
 ## [1.4.1] - 2026-12-23
 
 ### Security
