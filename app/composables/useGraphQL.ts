@@ -1,8 +1,11 @@
 // app/composables/useGraphQL.ts
+import type { QueryResponse } from '~/types'
+import { pickOperation } from '~/utils/operations'
+import { buildRequestHeaders } from '~/utils/requestHeaders'
 
 /**
- * Composable providing GraphQL query execution with error handling, variable parsing, and history tracking.
- * @returns An object containing the `isExecuting` ref and the `executeQuery` function.
+ * Composable providing GraphQL query execution with cancellation, error handling, variable parsing, and history tracking.
+ * @returns The `isExecuting` ref and the `executeQuery` and `cancelQuery` functions.
  */
 export function useGraphQL() {
   const endpointsStore = useEndpointsStore()
@@ -11,17 +14,16 @@ export function useGraphQL() {
   const { addEntry } = useHistory()
 
   const isExecuting = ref(false)
+  let controller: AbortController | null = null
 
   /**
    * Sends the active tab's query to the proxy endpoint, stores the result, and records the query in history.
-   * Parses variables as JSON and attaches authorization headers when a bearer token is configured.
+   * Does nothing while another query is running.
    */
   async function executeQuery() {
     const endpoint = endpointsStore.activeEndpointData
     const tab = workspaceStore.activeTab
-    if (!endpoint || !tab) return
-
-    isExecuting.value = true
+    if (!endpoint || !tab || isExecuting.value) return
 
     let variables: Record<string, any> | undefined
     if (tab.variables?.trim()) {
@@ -29,48 +31,66 @@ export function useGraphQL() {
         variables = JSON.parse(tab.variables)
       } catch {
         toast.add({ title: 'Invalid JSON in variables panel', icon: 'i-lucide-x-circle', color: 'error' })
-        isExecuting.value = false
         return
       }
     }
 
-    const headers: Record<string, string> = {}
-    if (endpoint.bearerToken) {
-      headers['Authorization'] = `Bearer ${endpoint.bearerToken}`
+    // The user can edit the tab while the request runs: keep what was sent
+    const sent = { url: endpoint.url, tabId: tab.id, query: tab.query, variables: tab.variables }
+    const { signal } = (controller = new AbortController())
+    isExecuting.value = true
+
+    const startedAt = performance.now()
+    let status = 200
+    let bytes = 0
+
+    const save = (result: unknown) => {
+      const results = JSON.stringify(result, null, 2)
+      const response: QueryResponse = {
+        status,
+        durationMs: Math.round(performance.now() - startedAt),
+        bytes: bytes || new Blob([JSON.stringify(result)]).size
+      }
+      workspaceStore.updateTab(sent.url, sent.tabId, { results, response })
     }
 
     try {
       const result = await $fetch('/api/graphql-proxy', {
         method: 'POST',
         body: {
-          endpoint: endpoint.url,
-          query: tab.query,
+          endpoint: sent.url,
+          query: sent.query,
           variables,
-          headers
+          operationName: pickOperation(sent.query, tab.operationName),
+          headers: buildRequestHeaders(endpoint)
+        },
+        signal,
+        onResponse({ response }) {
+          status = Number(response.headers.get('x-upstream-status')) || response.status
+          bytes = Number(response.headers.get('x-upstream-bytes')) || 0
         }
       })
-
-      workspaceStore.updateTab(endpoint.url, tab.id, {
-        results: JSON.stringify(result, null, 2)
-      })
-
-      addEntry({
-        query: tab.query,
-        variables: tab.variables,
-        endpoint: endpoint.url
-      })
+      if (signal.aborted) return
+      save(result)
+      addEntry({ query: sent.query, variables: sent.variables, endpoint: sent.url })
     } catch (error: any) {
-      const errorResult = {
-        error: error?.data?.message || error?.message || 'Request failed'
-      }
-      workspaceStore.updateTab(endpoint.url, tab.id, {
-        results: JSON.stringify(errorResult, null, 2)
-      })
-      toast.add({ title: 'Query failed', description: errorResult.error, icon: 'i-lucide-x-circle', color: 'error' })
+      if (signal.aborted) return
+      const message = error?.data?.message || error?.message || 'Request failed'
+      status = error?.statusCode || 0
+      bytes = 0
+      save({ error: message })
+      toast.add({ title: 'Query failed', description: message, icon: 'i-lucide-x-circle', color: 'error' })
     } finally {
       isExecuting.value = false
     }
   }
 
-  return { isExecuting, executeQuery }
+  /** Stops waiting for the running query. The API may still finish the work it started. */
+  function cancelQuery() {
+    if (!isExecuting.value) return
+    controller?.abort()
+    toast.add({ title: 'Request cancelled', icon: 'i-lucide-x-circle', color: 'neutral' })
+  }
+
+  return { isExecuting, executeQuery, cancelQuery }
 }

@@ -9,6 +9,27 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.4.0] - 2026-12-23
+
+### Added
+- **Custom headers** per endpoint, such as `X-API-Key`, sent with queries, schema requests and Copy CURL. Their values are protected like the bearer token: kept in `sessionStorage` in Session Only mode, left out of exports, and masked on screen
+- **Operation picker** for tabs that hold several named operations
+- **Cancel** a running request from the Execute button
+- **Refresh schema** button
+- **Status, time and size** of each response, and highlighted JSON with folding and search
+- **Rename and delete** saved endpoints. Deleting also removes the endpoint's tabs and credentials
+- An endpoint that answers 401 is saved, so its credentials can be entered
+
+### Changed
+- The proxy forwards any custom header except reserved names, instead of five fixed ones. `proxy.allowedHeaders` is gone from `playground.config.ts`
+- The proxy reports the API's status and response size in `X-Upstream-Status` and `X-Upstream-Bytes`
+
+### Fixed
+- **`Cmd+Enter` and `Ctrl+Enter` run the query.** The editor's own shortcut inserted a blank line instead
+- A second Execute while a query is running no longer sends it twice
+- The query toolbar no longer covers the first line of the editor
+- Low-contrast line numbers, and unlabelled font size buttons and variables field
+
 ## [1.3.0] - 2026-12-23
 
 Red team / blue team security review. Findings, fixes and open risks are in the [README](README.md#red-team--blue-team-review-december-23-2026).

@@ -8,6 +8,24 @@ export interface SavedEndpoint {
   lastUsed: string // ISO date
   /** Optional bearer token sent as an Authorization header with requests. */
   bearerToken: string
+  /** Custom headers sent with requests. Their values are treated as secrets, like the token. */
+  headers?: RequestHeader[]
+}
+
+/** One custom HTTP header. */
+export interface RequestHeader {
+  name: string
+  value: string
+}
+
+/** What is known about the response behind a tab's results. */
+export interface QueryResponse {
+  /** HTTP status of the API, or of the proxy when it could not get an answer; 0 when nothing answered. */
+  status: number
+  /** Time from sending the query to having the result. */
+  durationMs: number
+  /** Size of the API's decompressed response. */
+  bytes: number
 }
 
 /** A single query tab containing the editor state and execution results. */
@@ -24,6 +42,10 @@ export interface QueryTab {
   variables: string
   /** JSON string of the last execution result, or null if the query has not been run. */
   results: string | null
+  /** Status, time and size of the response in `results`. */
+  response?: QueryResponse
+  /** Which operation to run when the query holds several. */
+  operationName?: string
 }
 
 /** Per-endpoint workspace state holding the user's open tabs and active selection. */

@@ -6,6 +6,7 @@ import {
   type GraphQLSchema,
   type IntrospectionQuery
 } from 'graphql'
+import { buildRequestHeaders } from '~/utils/requestHeaders'
 import { playgroundConfig } from '~~/playground.config'
 
 const LARGE_SCHEMA_THRESHOLD = playgroundConfig.schema.largeSchemaThreshold
@@ -100,10 +101,7 @@ export function useSchema() {
     introspectionDisabled.value = false
     isLargeSchema.value = false
 
-    const headers: Record<string, string> = {}
-    if (endpoint.bearerToken) {
-      headers['Authorization'] = `Bearer ${endpoint.bearerToken}`
-    }
+    const headers = buildRequestHeaders(endpoint)
 
     const MAX_RETRIES = 3
     const BASE_DELAY = 1000
@@ -151,11 +149,9 @@ export function useSchema() {
         })
       }
     } finally {
-      // Only clear loading if this is still the active request
-      if (endpointsStore.activeEndpoint === fetchUrl) {
-        isLoading.value = false
-      }
+      // Only clear loading if no newer request, such as a refresh, has replaced this one
       if (activeAbortController === abortController) {
+        isLoading.value = false
         activeAbortController = null
       }
     }

@@ -68,15 +68,19 @@ describe('useGraphQL', () => {
     const { executeQuery } = useGraphQL()
     await executeQuery()
 
-    expect(globalThis.$fetch).toHaveBeenCalledWith('/api/graphql-proxy', {
-      method: 'POST',
-      body: {
-        endpoint: 'https://example.com/graphql',
-        query: '{ users { name } }',
-        variables: undefined,
-        headers: {}
-      }
-    })
+    expect(globalThis.$fetch).toHaveBeenCalledWith(
+      '/api/graphql-proxy',
+      expect.objectContaining({
+        method: 'POST',
+        body: {
+          endpoint: 'https://example.com/graphql',
+          query: '{ users { name } }',
+          variables: undefined,
+          operationName: undefined,
+          headers: {}
+        }
+      })
+    )
   })
 
   it('stores formatted result in tab', async () => {
@@ -87,7 +91,8 @@ describe('useGraphQL', () => {
     await executeQuery()
 
     expect(mockUpdateTab).toHaveBeenCalledWith('https://example.com/graphql', 'tab-1', {
-      results: JSON.stringify(mockResult, null, 2)
+      results: JSON.stringify(mockResult, null, 2),
+      response: expect.any(Object)
     })
   })
 
@@ -230,7 +235,8 @@ describe('useGraphQL', () => {
     await executeQuery()
 
     expect(mockUpdateTab).toHaveBeenCalledWith('https://example.com/graphql', 'tab-1', {
-      results: JSON.stringify({ error: 'Network error' }, null, 2)
+      results: JSON.stringify({ error: 'Network error' }, null, 2),
+      response: expect.any(Object)
     })
   })
 
@@ -243,7 +249,8 @@ describe('useGraphQL', () => {
     await executeQuery()
 
     expect(mockUpdateTab).toHaveBeenCalledWith('https://example.com/graphql', 'tab-1', {
-      results: JSON.stringify({ error: 'Missing query field' }, null, 2)
+      results: JSON.stringify({ error: 'Missing query field' }, null, 2),
+      response: expect.any(Object)
     })
   })
 
@@ -268,7 +275,8 @@ describe('useGraphQL', () => {
     await executeQuery()
 
     expect(mockUpdateTab).toHaveBeenCalledWith('https://example.com/graphql', 'tab-1', {
-      results: JSON.stringify({ error: 'Request failed' }, null, 2)
+      results: JSON.stringify({ error: 'Request failed' }, null, 2),
+      response: expect.any(Object)
     })
   })
 
@@ -296,5 +304,51 @@ describe('useGraphQL', () => {
     const { executeQuery, isExecuting } = useGraphQL()
     await executeQuery()
     expect(isExecuting.value).toBe(false)
+  })
+
+  it('names the operation when the tab holds several, and sends custom headers', async () => {
+    const query = 'query A { a } query B { b }'
+    vi.stubGlobal('useWorkspaceStore', () => ({
+      activeTab: { ...defaultTab, query, operationName: 'B' },
+      updateTab: mockUpdateTab
+    }))
+    vi.stubGlobal('useEndpointsStore', () => ({
+      activeEndpointData: { ...defaultEndpoint, headers: [{ name: 'X-API-Key', value: 'k' }] }
+    }))
+    await useGraphQL().executeQuery()
+    expect((globalThis.$fetch as any).mock.calls[0][1].body).toMatchObject({
+      operationName: 'B',
+      headers: { 'X-API-Key': 'k' }
+    })
+  })
+
+  it('records the status and size reported by the API', async () => {
+    ;(globalThis.$fetch as any).mockImplementation(async (_: string, options: any) => {
+      const headers = new Headers({ 'x-upstream-status': '400', 'x-upstream-bytes': '1234' })
+      options.onResponse({ response: { status: 200, headers } })
+      return { errors: [] }
+    })
+    await useGraphQL().executeQuery()
+    expect(mockUpdateTab.mock.calls[0]![2].response).toEqual({
+      status: 400,
+      bytes: 1234,
+      durationMs: expect.any(Number)
+    })
+  })
+
+  it('runs one query at a time, and leaves the tab alone when cancelled', async () => {
+    ;(globalThis.$fetch as any).mockImplementation(
+      (_: string, { signal }: { signal: AbortSignal }) =>
+        new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))))
+    )
+    const { executeQuery, cancelQuery, isExecuting } = useGraphQL()
+    const running = executeQuery()
+    await executeQuery()
+    expect(globalThis.$fetch).toHaveBeenCalledTimes(1)
+    cancelQuery()
+    await running
+    expect(isExecuting.value).toBe(false)
+    expect(mockUpdateTab).not.toHaveBeenCalled()
+    expect(mockAddEntry).not.toHaveBeenCalled()
   })
 })

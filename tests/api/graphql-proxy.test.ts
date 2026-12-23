@@ -117,31 +117,23 @@ describe('Proxy security: Blocked hostnames', () => {
 })
 
 describe('Proxy security: Header sanitization', () => {
-  const allowedHeaders = playgroundConfig.proxy.allowedHeaders
-
   it('always includes Content-Type', () => {
-    const result = sanitizeHeaders(undefined, allowedHeaders)
+    const result = sanitizeHeaders(undefined)
     expect(result['Content-Type']).toBe('application/json')
   })
 
   it('passes through allowed headers', () => {
-    const result = sanitizeHeaders(
-      { Authorization: 'Bearer token123', 'Content-Type': 'application/json' },
-      allowedHeaders
-    )
+    const result = sanitizeHeaders({ Authorization: 'Bearer token123', 'Content-Type': 'application/json' })
     expect(result['Authorization']).toBe('Bearer token123')
   })
 
   it('strips disallowed headers', () => {
-    const result = sanitizeHeaders(
-      {
-        Authorization: 'Bearer token123',
-        Cookie: 'session=abc',
-        'X-Forwarded-For': '1.2.3.4',
-        Host: 'evil.com'
-      },
-      allowedHeaders
-    )
+    const result = sanitizeHeaders({
+      Authorization: 'Bearer token123',
+      Cookie: 'session=abc',
+      'X-Forwarded-For': '1.2.3.4',
+      Host: 'evil.com'
+    })
     expect(result['Authorization']).toBe('Bearer token123')
     expect(result['Cookie']).toBeUndefined()
     expect(result['X-Forwarded-For']).toBeUndefined()
@@ -149,39 +141,36 @@ describe('Proxy security: Header sanitization', () => {
   })
 
   it('handles null/undefined input', () => {
-    expect(sanitizeHeaders(undefined, allowedHeaders)).toEqual({
+    expect(sanitizeHeaders(undefined)).toEqual({
       'Content-Type': 'application/json'
     })
   })
 
   it('is case-insensitive for header matching', () => {
-    const result = sanitizeHeaders({ authorization: 'Bearer test' }, allowedHeaders)
+    const result = sanitizeHeaders({ authorization: 'Bearer test' })
     expect(result['authorization']).toBe('Bearer test')
   })
 
   it('rejects header values containing carriage return (CRLF injection)', () => {
-    const result = sanitizeHeaders({ Authorization: 'Bearer token\r\nX-Injected: malicious' }, allowedHeaders)
+    const result = sanitizeHeaders({ Authorization: 'Bearer token\r\nX-Injected: malicious' })
     expect(result['Authorization']).toBeUndefined()
   })
 
   it('rejects header values containing newline', () => {
-    const result = sanitizeHeaders({ Authorization: 'Bearer token\nevil-header: value' }, allowedHeaders)
+    const result = sanitizeHeaders({ Authorization: 'Bearer token\nevil-header: value' })
     expect(result['Authorization']).toBeUndefined()
   })
 
   it('rejects header values containing null bytes', () => {
-    const result = sanitizeHeaders({ Authorization: 'Bearer token\0injected' }, allowedHeaders)
+    const result = sanitizeHeaders({ Authorization: 'Bearer token\0injected' })
     expect(result['Authorization']).toBeUndefined()
   })
 
   it('allows clean header values alongside rejected CRLF values', () => {
-    const result = sanitizeHeaders(
-      {
-        Authorization: 'Bearer clean-token',
-        'X-API-Key': 'key\r\ninjection'
-      },
-      allowedHeaders
-    )
+    const result = sanitizeHeaders({
+      Authorization: 'Bearer clean-token',
+      'X-API-Key': 'key\r\ninjection'
+    })
     expect(result['Authorization']).toBe('Bearer clean-token')
     expect(result['X-API-Key']).toBeUndefined()
   })
@@ -219,63 +208,51 @@ describe('Proxy security: Origin validation', () => {
 })
 
 describe('Proxy security: Bearer token handling', () => {
-  const allowedHeaders = playgroundConfig.proxy.allowedHeaders
-
-  it('authorization header is in the allowed list', () => {
-    expect(allowedHeaders).toContain('authorization')
-  })
-
   it('forwards a valid Bearer token through sanitization', () => {
-    const result = sanitizeHeaders(
-      { Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.test-payload.signature' },
-      allowedHeaders
-    )
+    const result = sanitizeHeaders({ Authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.test-payload.signature' })
     expect(result['Authorization']).toBe('Bearer eyJhbGciOiJIUzI1NiJ9.test-payload.signature')
   })
 
   it('forwards x-api-key through sanitization', () => {
-    const result = sanitizeHeaders({ 'X-API-Key': 'sk-live-abc123' }, allowedHeaders)
+    const result = sanitizeHeaders({ 'X-API-Key': 'sk-live-abc123' })
     expect(result['X-API-Key']).toBe('sk-live-abc123')
   })
 
   it('strips cookie headers to prevent session hijacking via proxy', () => {
-    const result = sanitizeHeaders(
-      { Authorization: 'Bearer token', Cookie: 'session=abc123; auth=xyz' },
-      allowedHeaders
-    )
+    const result = sanitizeHeaders({ Authorization: 'Bearer token', Cookie: 'session=abc123; auth=xyz' })
     expect(result['Authorization']).toBe('Bearer token')
     expect(result['Cookie']).toBeUndefined()
   })
 
   it('strips set-cookie to prevent injection', () => {
-    const result = sanitizeHeaders({ 'Set-Cookie': 'malicious=true' }, allowedHeaders)
+    const result = sanitizeHeaders({ 'Set-Cookie': 'malicious=true' })
     expect(result['Set-Cookie']).toBeUndefined()
   })
 
   it('strips x-forwarded-for to prevent IP spoofing', () => {
-    const result = sanitizeHeaders({ 'X-Forwarded-For': '1.2.3.4' }, allowedHeaders)
+    const result = sanitizeHeaders({ 'X-Forwarded-For': '1.2.3.4' })
     expect(result['X-Forwarded-For']).toBeUndefined()
   })
 
   it('strips host header to prevent host injection', () => {
-    const result = sanitizeHeaders({ Host: 'evil.com' }, allowedHeaders)
+    const result = sanitizeHeaders({ Host: 'evil.com' })
     expect(result['Host']).toBeUndefined()
   })
 
   it('rejects non-string header values', () => {
-    const result = sanitizeHeaders({ Authorization: 123 as any, 'Content-Type': null as any }, allowedHeaders)
+    const result = sanitizeHeaders({ Authorization: 123 as any, 'Content-Type': null as any })
     // Only the default Content-Type should remain
     expect(result['Authorization']).toBeUndefined()
     expect(result['Content-Type']).toBe('application/json')
   })
 
   it('rejects non-string header keys passed as objects', () => {
-    const result = sanitizeHeaders({ '': 'Bearer token' } as any, allowedHeaders)
+    const result = sanitizeHeaders({ '': 'Bearer token' } as any)
     expect(result['']).toBeUndefined()
   })
 
   it('does not leak token when headers object is empty', () => {
-    const result = sanitizeHeaders({}, allowedHeaders)
+    const result = sanitizeHeaders({})
     expect(Object.keys(result)).toEqual(['Content-Type'])
   })
 

@@ -16,6 +16,13 @@ export class UpstreamError extends Error {
   }
 }
 
+export interface PinnedResponse {
+  status: number
+  /** Size of the decompressed response. */
+  bytes: number
+  json: unknown
+}
+
 export interface PinnedRequestOptions {
   headers: Record<string, string>
   body: string
@@ -38,7 +45,11 @@ const DECODERS = {
  * Redirects are refused, and every way the upstream can stall or break off
  * ends in a rejection before the deadline.
  */
-export async function pinnedRequest(url: URL, resolvedIP: string, options: PinnedRequestOptions): Promise<unknown> {
+export async function pinnedRequest(
+  url: URL,
+  resolvedIP: string,
+  options: PinnedRequestOptions
+): Promise<PinnedResponse> {
   const isHttps = url.protocol === 'https:'
   const hostname = unbracketHost(url.hostname)
   const signal = AbortSignal.timeout(options.timeout)
@@ -93,7 +104,7 @@ export async function pinnedRequest(url: URL, resolvedIP: string, options: Pinne
 
     try {
       // GraphQL servers often send errors with a 4xx/5xx status; pass their JSON through
-      return JSON.parse(Buffer.concat(chunks).toString('utf-8'))
+      return { status, bytes: size, json: JSON.parse(Buffer.concat(chunks).toString('utf-8')) }
     } catch {
       throw new UpstreamError(status >= 400 ? status : 502, `The endpoint answered HTTP ${status} without JSON.`)
     }

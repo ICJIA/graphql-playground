@@ -1,6 +1,15 @@
 import type { HistoryEntry } from '~/composables/useHistory'
-import type { PlaygroundSettings, QueryTab, SavedEndpoint, Workspace, WorkspaceMap } from '~/types'
+import type {
+  PlaygroundSettings,
+  QueryResponse,
+  QueryTab,
+  RequestHeader,
+  SavedEndpoint,
+  Workspace,
+  WorkspaceMap
+} from '~/types'
 import { playgroundConfig } from '~~/playground.config'
+import { MAX_CUSTOM_HEADERS } from '~~/shared/utils/headers'
 import { redactSecrets } from './redactSecrets'
 
 /**
@@ -34,6 +43,20 @@ function parseJson(text: unknown): unknown {
 
 // --- Shape checks: damaged or hostile data must never stop the app from loading ---
 
+/** Keeps only well-formed headers, up to the maximum. */
+export function normalizeHeaders(value: unknown): RequestHeader[] {
+  if (!Array.isArray(value)) return []
+  return value
+    .filter(isRecord)
+    .map((header) => ({ name: asString(header.name), value: asString(header.value) }))
+    .slice(0, MAX_CUSTOM_HEADERS)
+}
+
+/** An endpoint's `headers` field with the values removed, or nothing when it has none. */
+export function blankHeaders(headers?: RequestHeader[]): Pick<SavedEndpoint, 'headers'> {
+  return headers?.length ? { headers: headers.map(({ name }) => ({ name, value: '' })) } : {}
+}
+
 /** Keeps only well-formed endpoints; anything that is not a list becomes an empty one. */
 export function normalizeEndpoints(value: unknown): SavedEndpoint[] {
   if (!Array.isArray(value)) return []
@@ -46,10 +69,18 @@ export function normalizeEndpoints(value: unknown): SavedEndpoint[] {
         url,
         label: asString(ep.label) || url,
         lastUsed: Number.isNaN(Date.parse(lastUsed)) ? new Date(0).toISOString() : lastUsed,
-        bearerToken: asString(ep.bearerToken)
+        bearerToken: asString(ep.bearerToken),
+        ...(Array.isArray(ep.headers) ? { headers: normalizeHeaders(ep.headers) } : {})
       }
     ]
   })
+}
+
+function normalizeResponse(value: unknown): Pick<QueryTab, 'response'> {
+  if (!isRecord(value)) return {}
+  const { status, durationMs, bytes } = value
+  const isValid = [status, durationMs, bytes].every((n) => typeof n === 'number' && n >= 0)
+  return isValid ? { response: { status, durationMs, bytes } as QueryResponse } : {}
 }
 
 function normalizeWorkspace(value: unknown): Workspace | null {
@@ -62,7 +93,9 @@ function normalizeWorkspace(value: unknown): Workspace | null {
       ...(typeof tab.autoName === 'boolean' ? { autoName: tab.autoName } : {}),
       query: asString(tab.query),
       variables: asString(tab.variables),
-      results: typeof tab.results === 'string' ? tab.results : null
+      results: typeof tab.results === 'string' ? tab.results : null,
+      ...normalizeResponse(tab.response),
+      ...(typeof tab.operationName === 'string' ? { operationName: tab.operationName } : {})
     }))
   if (tabs.length === 0) return null
   const activeTabId = tabs.some((tab) => tab.id === value.activeTabId) ? asString(value.activeTabId) : tabs[0]!.id
@@ -107,7 +140,8 @@ export function redactWorkspaces(workspaces: WorkspaceMap): WorkspaceMap {
           ...tab,
           query: redactSecrets(tab.query),
           variables: redactSecrets(tab.variables),
-          results: null
+          results: null,
+          response: undefined
         }))
       }
     ])
@@ -137,7 +171,8 @@ export function restoreWorkspaces(snapshot: WorkspaceMap, live: WorkspaceMap): W
           ...tab,
           query: tab.query === redactSecrets(mine.query) ? mine.query : tab.query,
           variables: tab.variables === redactSecrets(mine.variables) ? mine.variables : tab.variables,
-          results: tab.results ?? mine.results
+          results: tab.results ?? mine.results,
+          ...(tab.results === null && mine.response ? { response: mine.response } : {})
         }
       })
       return [url, { ...workspace, tabs }]
@@ -158,7 +193,9 @@ export function sanitizeForExport(name: string, value: string | null): string | 
   if (value === null) return null
   const parsed = parseJson(value)
   if (name === 'endpoints') {
-    return JSON.stringify(normalizeEndpoints(parsed).map((ep) => ({ ...ep, bearerToken: '' })))
+    return JSON.stringify(
+      normalizeEndpoints(parsed).map((ep) => ({ ...ep, bearerToken: '', ...blankHeaders(ep.headers) }))
+    )
   }
   if (name === 'workspaces') return JSON.stringify(redactWorkspaces(normalizeWorkspaces(parsed)))
   if (name === 'history') return JSON.stringify(redactHistory(normalizeHistory(parsed)))
@@ -169,14 +206,14 @@ export function sanitizeForExport(name: string, value: string | null): string | 
  * Validates an export file and returns the values to store. Throws when the
  * file holds nothing usable, so a bad file never overwrites good data.
  *
- * Tokens in the file are ignored and `current.tokens` are kept. A label is
+ * Tokens and header values in the file are ignored and the current ones are kept. A label is
  * reset to its URL, so a file cannot pass one server off as another. The
  * token storage mode is never changed, and in session-only mode the file's
  * results and credentials are dropped, as they are from everything else saved.
  */
 export function parseImport(
   text: string,
-  current: { tokens: Record<string, string>; settings: PlaygroundSettings }
+  current: { tokens: Record<string, string>; headers?: Record<string, RequestHeader[]>; settings: PlaygroundSettings }
 ): Partial<Record<StorageName, string>> {
   const data = JSON.parse(text)
   if (!isRecord(data)) throw new Error('Not an export file')
@@ -191,7 +228,10 @@ export function parseImport(
   const endpoints = normalizeEndpoints(parseJson(data.endpoints)).map((ep) => ({
     ...ep,
     label: ep.url,
-    bearerToken: Object.hasOwn(current.tokens, ep.url) ? current.tokens[ep.url]! : ''
+    bearerToken: Object.hasOwn(current.tokens, ep.url) ? current.tokens[ep.url]! : '',
+    ...(current.headers && Object.hasOwn(current.headers, ep.url)
+      ? { headers: current.headers[ep.url] }
+      : blankHeaders(ep.headers))
   }))
   if (endpoints.length > 0) {
     result.endpoints = JSON.stringify(endpoints)

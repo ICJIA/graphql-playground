@@ -29,6 +29,9 @@
           :value="activeTab?.variables || ''"
           class="w-full h-full bg-gray-950 text-gray-200 p-2 font-mono text-sm resize-none outline-none border-none"
           placeholder='{"key": "value"}'
+          aria-label="Query variables, as JSON"
+          @keydown.enter.ctrl.prevent="emit('execute')"
+          @keydown.enter.meta.prevent="emit('execute')"
           @input="onVariablesChange"
         />
       </div>
@@ -47,17 +50,58 @@
             @update:model-value="onTokenChange"
           />
         </div>
-        <p
-          v-if="endpointsStore.activeEndpointData?.bearerToken"
-          class="text-xs text-amber-500/80 flex items-center gap-1"
-        >
+        <div v-for="(header, i) in customHeaders" :key="i">
+          <div class="flex items-center gap-2">
+            <UInput
+              :model-value="header.name"
+              placeholder="X-API-Key"
+              :aria-label="`Header ${i + 1} name`"
+              :color="isRefused(header.name) ? 'error' : undefined"
+              class="w-40 shrink-0"
+              size="sm"
+              @update:model-value="updateHeader(i, { name: String($event) })"
+            />
+            <UInput
+              :model-value="header.value"
+              type="password"
+              autocomplete="off"
+              placeholder="Value"
+              :aria-label="`Header ${i + 1} value`"
+              class="flex-1"
+              size="sm"
+              @update:model-value="updateHeader(i, { value: String($event) })"
+            />
+            <UButton
+              icon="i-lucide-x"
+              variant="ghost"
+              color="neutral"
+              size="xs"
+              :aria-label="`Remove header ${i + 1}`"
+              @click="saveHeaders(customHeaders.filter((_, index) => index !== i))"
+            />
+          </div>
+          <p v-if="isRefused(header.name)" class="mt-1 text-xs text-red-400">
+            This header is not sent: its name is invalid or reserved.
+          </p>
+        </div>
+        <UButton
+          v-if="customHeaders.length < MAX_CUSTOM_HEADERS"
+          label="Add header"
+          icon="i-lucide-plus"
+          variant="ghost"
+          color="neutral"
+          size="xs"
+          class="btn-link-green"
+          @click="saveHeaders([...customHeaders, { name: '', value: '' }])"
+        />
+        <p v-if="hasCredentials" class="text-xs text-amber-500/80 flex items-center gap-1">
           <UIcon name="i-lucide-shield-alert" class="shrink-0" />
           <span v-if="settingsStore.settings.tokenStorage === 'session'">
-            Token stored in session memory only — cleared when you close this tab. Token is visible in browser DevTools
-            Network tab.
+            Token and headers are kept in session memory only and cleared when you close this tab. They are visible in
+            the browser DevTools Network tab.
           </span>
           <span v-else>
-            Token stored in browser localStorage and visible in DevTools Network tab. Use
+            Token and headers are stored in browser localStorage and visible in the DevTools Network tab. Use
             <em>session-only</em>
             storage in Settings for sensitive tokens.
           </span>
@@ -68,6 +112,11 @@
 </template>
 
 <script setup lang="ts">
+import type { RequestHeader } from '~/types'
+import { isForwardableHeader, MAX_CUSTOM_HEADERS } from '~~/shared/utils/headers'
+
+const emit = defineEmits<{ execute: [] }>()
+
 const endpointsStore = useEndpointsStore()
 const workspaceStore = useWorkspaceStore()
 const settingsStore = useSettingsStore()
@@ -99,6 +148,20 @@ function onVariablesChange(event: Event) {
   if (tab) {
     workspaceStore.updateTab(endpointsStore.activeEndpoint, tab.id, { variables: value })
   }
+}
+
+const customHeaders = computed(() => endpointsStore.activeEndpointData?.headers ?? [])
+const hasCredentials = computed(
+  () => Boolean(endpointsStore.activeEndpointData?.bearerToken) || customHeaders.value.some((header) => header.value)
+)
+const isRefused = (name: string) => name.trim() !== '' && !isForwardableHeader(name.trim())
+
+function saveHeaders(headers: RequestHeader[]) {
+  endpointsStore.setHeaders(endpointsStore.activeEndpoint, headers)
+}
+
+function updateHeader(index: number, changes: Partial<RequestHeader>) {
+  saveHeaders(customHeaders.value.map((header, i) => (i === index ? { ...header, ...changes } : header)))
 }
 
 /** Updates the bearer token for the active endpoint. */

@@ -2,6 +2,7 @@
  * Security rules for the GraphQL proxy, kept free of Nitro globals so the
  * tests exercise this code rather than a copy of it.
  */
+import { isForwardableHeader, isHeaderValue, MAX_CUSTOM_HEADERS } from '../../shared/utils/headers'
 import { BlockList, isIP } from 'node:net'
 
 /** IPv4 ranges that are not public unicast (IANA special-purpose registry). */
@@ -67,24 +68,21 @@ export function isPrivateIP(ip: string): boolean {
 }
 
 /**
- * Filters client-provided headers through the configured allowlist.
- * Always includes `Content-Type: application/json`; values containing CR, LF
- * or NUL are dropped (header injection).
+ * Builds the outgoing headers: the custom ones that are safe to forward, and
+ * always `Content-Type: application/json`. Unsafe names, and values that could
+ * break out of the header, are dropped; of names that repeat, the last one wins.
  */
-export function sanitizeHeaders(
-  customHeaders: Record<string, string> | undefined,
-  allowedHeaders: readonly string[]
-): Record<string, string> {
-  const sanitized: Record<string, string> = { 'Content-Type': 'application/json' }
-  if (!customHeaders || typeof customHeaders !== 'object') return sanitized
-
-  for (const [key, value] of Object.entries(customHeaders)) {
-    if (typeof value === 'string' && allowedHeaders.includes(key.toLowerCase())) {
-      if (/[\r\n\0]/.test(value)) continue
-      sanitized[key] = value
+export function sanitizeHeaders(customHeaders: Record<string, string> | undefined): Record<string, string> {
+  const sanitized = new Map<string, [string, string]>()
+  if (customHeaders && typeof customHeaders === 'object') {
+    for (const [name, value] of Object.entries(customHeaders)) {
+      if (sanitized.size >= MAX_CUSTOM_HEADERS + 1) break
+      if (typeof value === 'string' && isForwardableHeader(name) && isHeaderValue(value)) {
+        sanitized.set(name.toLowerCase(), [name, value])
+      }
     }
   }
-  return sanitized
+  return { 'Content-Type': 'application/json', ...Object.fromEntries(sanitized.values()) }
 }
 
 /** The origin of a request, from `Origin` or else `Referer`; null when absent or malformed. */

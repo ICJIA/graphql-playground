@@ -7,9 +7,21 @@
         <div class="space-y-2">
           <label class="text-sm font-medium text-gray-300">Editor Font Size</label>
           <div class="flex items-center gap-3">
-            <UButton icon="i-lucide-minus" variant="ghost" size="xs" @click="adjustFontSize(-1)" />
+            <UButton
+              icon="i-lucide-minus"
+              variant="ghost"
+              size="xs"
+              aria-label="Smaller text"
+              @click="adjustFontSize(-1)"
+            />
             <span class="text-sm font-mono w-8 text-center">{{ settingsStore.editorFontSize }}</span>
-            <UButton icon="i-lucide-plus" variant="ghost" size="xs" @click="adjustFontSize(1)" />
+            <UButton
+              icon="i-lucide-plus"
+              variant="ghost"
+              size="xs"
+              aria-label="Larger text"
+              @click="adjustFontSize(1)"
+            />
             <span class="text-xs text-gray-500 ml-2">px</span>
           </div>
         </div>
@@ -33,9 +45,9 @@
           </div>
           <p class="text-xs text-gray-500 leading-relaxed">
             <span v-if="settingsStore.settings.tokenStorage === 'session'">
-              Bearer tokens are kept for this browser tab only and cleared when you close it. Results are not saved, and
-              values named like credentials (password, token, apiKey) are redacted in saved queries, variables and
-              history. Recommended for sensitive tokens.
+              Bearer tokens and header values are kept for this browser tab only and cleared when you close it. Results
+              are not saved, and values named like credentials (password, token, apiKey) are redacted in saved queries,
+              variables and history. Recommended for sensitive tokens.
             </span>
             <span v-else>
               Bearer tokens, results and history persist in localStorage across browser sessions. Switch to
@@ -247,6 +259,9 @@ function importData(event: Event) {
       const imported = parseImport(reader.result as string, {
         // In session-only mode tokens stay in sessionStorage and rejoin their endpoints on reload
         tokens: sessionOnly ? {} : Object.fromEntries(endpoints.map((ep) => [ep.url, ep.bearerToken])),
+        headers: sessionOnly
+          ? {}
+          : Object.fromEntries(endpoints.flatMap((ep) => (ep.headers ? [[ep.url, ep.headers]] : []))),
         settings: settingsStore.settings
       })
 

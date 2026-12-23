@@ -5,7 +5,7 @@
 
 <script setup lang="ts">
 import { EditorView, basicSetup } from 'codemirror'
-import { EditorState, Compartment } from '@codemirror/state'
+import { EditorState, Compartment, Prec } from '@codemirror/state'
 import { oneDark } from '@codemirror/theme-one-dark'
 import { graphql, updateSchema } from 'cm6-graphql'
 import { keymap } from '@codemirror/view'
@@ -48,16 +48,17 @@ function createEditor(doc: string) {
 
   if (!editorContainer.value) return
 
-  const executeKeymap = keymap.of([
-    {
-      key: 'Ctrl-Enter',
-      mac: 'Cmd-Enter',
-      run: () => {
-        emit('execute')
-        return true
-      }
-    }
-  ])
+  const run = () => {
+    emit('execute')
+    return true
+  }
+  // Highest precedence: basicSetup binds Mod-Enter to "insert blank line"
+  const executeKeymap = Prec.highest(
+    keymap.of([
+      { key: 'Mod-Enter', run },
+      { key: 'Ctrl-Enter', run }
+    ])
+  )
 
   const updateListener = EditorView.updateListener.of((update) => {
     if (update.docChanged && !updatingFromStore) {
@@ -74,7 +75,6 @@ function createEditor(doc: string) {
       doc,
       extensions: [
         basicSetup,
-        oneDark,
         ...graphql(schemaState.schema.value || undefined),
         executeKeymap,
         updateListener,
@@ -84,9 +84,11 @@ function createEditor(doc: string) {
           '&': { height: '100%', backgroundColor: '#111827' },
           '.cm-scroller': { overflow: 'auto' },
           '.cm-content': { backgroundColor: '#111827' },
-          '.cm-gutters': { backgroundColor: '#111827', borderRight: '1px solid #1f2937' },
+          '.cm-gutters': { backgroundColor: '#111827', color: '#9ca3af', borderRight: '1px solid #1f2937' },
           '.cm-completionDetail': { display: 'none' }
-        })
+        }),
+        // After the theme above, which it would otherwise override
+        oneDark
       ]
     }),
     parent: editorContainer.value
