@@ -9,6 +9,12 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [2.0.0] - 2026-12-23
+
+### Changed
+- **The playground is read-only.** The proxy refuses mutations and subscriptions with a `403`, whatever the target API allows, and the app explains why before sending anything. A tab that holds a mutation next to a query is refused as a whole
+- A query with a syntax error is no longer sent to the API
+
 ## [1.5.1] - 2026-12-23
 
 ### Fixed

@@ -2,6 +2,7 @@
 import type { QueryResponse } from '~/types'
 import { pickOperation } from '~/utils/operations'
 import { buildRequestHeaders } from '~/utils/requestHeaders'
+import { findQueryProblem } from '~~/shared/utils/readOnly'
 
 /**
  * Composable providing GraphQL query execution with cancellation, error handling, variable parsing, and history tracking.
@@ -24,6 +25,14 @@ export function useGraphQL() {
     const endpoint = endpointsStore.activeEndpointData
     const tab = workspaceStore.activeTab
     if (!endpoint || !tab || isExecuting.value) return
+
+    // The proxy refuses these too; checking here explains why
+    const problem = findQueryProblem(tab.query)
+    if (problem) {
+      const title = problem.reason === 'syntax' ? 'Check the query syntax' : 'Not sent: this playground is read-only'
+      toast.add({ title, description: problem.message, icon: 'i-lucide-x-circle', color: 'error' })
+      return
+    }
 
     let variables: Record<string, any> | undefined
     if (tab.variables?.trim()) {
