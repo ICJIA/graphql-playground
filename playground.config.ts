@@ -37,7 +37,7 @@ export const playgroundConfig = {
       'A modern, self-hosted GraphQL IDE with schema-aware autocomplete, multi-endpoint workspaces, bearer token auth, and a built-in CORS proxy.',
 
     /** Semver version string. Bump when you release changes. */
-    version: '1.2.0',
+    version: '1.3.0',
 
     /** Public GitHub repository URL (shown in settings). */
     repository: 'https://github.com/ICJIA/graphql-playground',
@@ -139,9 +139,9 @@ export const playgroundConfig = {
     maxQueryLength: 100_000,
 
     /**
-     * Timeout (ms) for upstream requests to the target API.
+     * Deadline (ms) for the whole upstream exchange, not an idle timeout.
      *
-     * @internal 30 seconds matches Netlify's default function timeout.
+     * @internal Netlify stops a synchronous function at 60 seconds.
      */
     requestTimeout: 30_000,
 
@@ -150,9 +150,9 @@ export const playgroundConfig = {
      * Responses exceeding this limit are rejected to prevent memory
      * exhaustion in the serverless function.
      *
-     * @internal 10 MB is generous for any legitimate GraphQL response.
+     * @internal Netlify caps a buffered function response at 6 MB.
      */
-    maxResponseSize: 10 * 1024 * 1024,
+    maxResponseSize: 5 * 1024 * 1024,
 
     /**
      * Sliding window duration (ms) for per-IP rate limiting.
@@ -164,7 +164,8 @@ export const playgroundConfig = {
     /**
      * Maximum requests per IP within the rate-limit window.
      *
-     * @internal 60 req/min is generous for interactive use.
+     * @internal Counted in memory, so per function instance: it slows one
+     * client down but is not a hard limit across the site.
      */
     rateLimitMax: 60
   },
@@ -208,6 +209,15 @@ export const playgroundConfig = {
     workspaces: 'gql-playground-workspaces',
     history: 'gql-playground-history',
     settings: 'gql-playground-settings'
+  },
+
+  /**
+   * sessionStorage key names. "Clear All Data" removes these too.
+   *
+   * @internal
+   */
+  sessionStorageKeys: {
+    tokens: 'gql-playground-session-tokens'
   }
 } as const
 

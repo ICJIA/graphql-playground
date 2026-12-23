@@ -1,5 +1,7 @@
 // app/composables/useHistory.ts
 import { playgroundConfig } from '~~/playground.config'
+import { getTokenStorageMode } from '~/utils/storage'
+import { normalizeHistory, redactHistory } from '~/utils/storedData'
 
 /** Represents a single query history entry with its query text, variables, timestamp, and target endpoint. */
 export interface HistoryEntry {
@@ -18,7 +20,7 @@ function loadHistory(): HistoryEntry[] {
   const raw = localStorage.getItem(STORAGE_KEY)
   if (!raw) return []
   try {
-    return JSON.parse(raw)
+    return normalizeHistory(JSON.parse(raw))
   } catch {
     return []
   }
@@ -26,6 +28,12 @@ function loadHistory(): HistoryEntry[] {
 
 // Shared reactive state across all callers
 const history = ref<HistoryEntry[]>(loadHistory())
+
+/** Writes history to localStorage; in session-only mode, with named credentials redacted. */
+export function persistHistory() {
+  const entries = getTokenStorageMode() === 'session' ? redactHistory(history.value) : history.value
+  safePersist(STORAGE_KEY, JSON.stringify(entries))
+}
 
 /**
  * Composable for managing query execution history with localStorage persistence.
@@ -44,7 +52,7 @@ export function useHistory() {
     if (history.value.length > MAX_ENTRIES) {
       history.value = history.value.slice(0, MAX_ENTRIES)
     }
-    safePersist(STORAGE_KEY, JSON.stringify(history.value))
+    persistHistory()
   }
 
   /**

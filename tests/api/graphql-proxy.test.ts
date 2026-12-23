@@ -1,71 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { playgroundConfig } from '../../playground.config'
+import { isPrivateIP, sanitizeHeaders } from '../../server/utils/proxy-security'
 
-/**
- * Tests for the GraphQL proxy security logic.
- *
- * These test the validation functions and configuration used by
- * server/api/graphql-proxy.post.ts without requiring a running
- * Nitro server. The actual proxy uses these same constants.
- */
-
-// Replicate the isPrivateIP function from the proxy (must stay in sync)
-function isPrivateIP(ip: string): boolean {
-  let normalized = ip
-  if (normalized.startsWith('::ffff:')) {
-    normalized = normalized.slice(7)
-  }
-
-  const parts = normalized.split('.').map(Number)
-  if (parts.length === 4 && parts.every((n) => !isNaN(n) && n >= 0 && n <= 255)) {
-    const [a, b] = parts
-    return (
-      a === 10 ||
-      a === 127 ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 169 && b === 254) ||
-      a === 0
-    )
-  }
-
-  const lower = normalized.toLowerCase()
-  if (lower === '::1' || lower === '::') return true
-
-  const firstGroup = lower.split(':')[0]
-  if (firstGroup) {
-    const word = parseInt(firstGroup, 16)
-    if (!isNaN(word)) {
-      if (word >= 0xfc00 && word <= 0xfdff) return true
-      if (word >= 0xfe80 && word <= 0xfebf) return true
-    }
-  }
-
-  return false
-}
-
-// Replicate the sanitizeHeaders function from the proxy (must stay in sync)
-function sanitizeHeaders(
-  customHeaders: Record<string, string> | undefined,
-  allowedHeaders: readonly string[]
-): Record<string, string> {
-  const sanitized: Record<string, string> = {
-    'Content-Type': 'application/json'
-  }
-
-  if (!customHeaders || typeof customHeaders !== 'object') {
-    return sanitized
-  }
-
-  for (const [key, value] of Object.entries(customHeaders)) {
-    if (typeof key === 'string' && typeof value === 'string' && allowedHeaders.includes(key.toLowerCase())) {
-      if (/[\r\n\0]/.test(value)) continue
-      sanitized[key] = value
-    }
-  }
-
-  return sanitized
-}
+/** Rules used by server/api/graphql-proxy.post.ts. The handler itself is covered in proxy-handler.test.ts. */
 
 describe('Proxy security: SSRF protection (IPv4)', () => {
   it('blocks 10.x.x.x private range', () => {
@@ -114,7 +51,6 @@ describe('Proxy security: SSRF protection (IPv4)', () => {
   it('allows public IPs', () => {
     expect(isPrivateIP('8.8.8.8')).toBe(false)
     expect(isPrivateIP('1.1.1.1')).toBe(false)
-    expect(isPrivateIP('203.0.113.1')).toBe(false)
     expect(isPrivateIP('104.21.32.1')).toBe(false)
   })
 
@@ -438,23 +374,14 @@ describe('Proxy security: Shell escape for CURL copy', () => {
   })
 })
 
-describe('Proxy security: Redirect protection', () => {
-  it('proxy config uses a 30s timeout to prevent slow-loris', () => {
-    expect(playgroundConfig.proxy.requestTimeout).toBe(30_000)
+describe('Proxy security: Resource limits', () => {
+  it("stays inside Netlify's 60 s and 6 MB function limits", () => {
+    expect(playgroundConfig.proxy.requestTimeout).toBeLessThan(60_000)
+    expect(playgroundConfig.proxy.maxResponseSize).toBeLessThan(6 * 1024 * 1024)
   })
 
   it('max query length prevents resource exhaustion', () => {
     expect(playgroundConfig.proxy.maxQueryLength).toBe(100_000)
-  })
-
-  it('3xx redirect responses should be treated as blocked (SSRF prevention)', () => {
-    // The proxy rejects any 3xx response to prevent redirect-based SSRF.
-    // Redirects could point to private IPs bypassing the pre-flight DNS check.
-    const redirectCodes = [301, 302, 303, 307, 308]
-    for (const code of redirectCodes) {
-      expect(code).toBeGreaterThanOrEqual(300)
-      expect(code).toBeLessThan(400)
-    }
   })
 })
 

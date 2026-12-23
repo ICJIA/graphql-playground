@@ -72,6 +72,13 @@ export default defineNuxtConfig({
     enabled: false
   },
 
+  // ── Icons ship with the app: the CSP blocks api.iconify.design, and no visit should reach a third party ──
+  icon: {
+    provider: 'server',
+    fallbackToApi: false,
+    clientBundle: { scan: true }
+  },
+
   colorMode: {
     preference: 'dark',
     fallback: 'dark',

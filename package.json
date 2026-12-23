@@ -3,12 +3,12 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "build": "nuxt build && node scripts/generate-csp.mjs",
+    "build": "nuxt build",
     "dev": "nuxt dev",
     "generate": "nuxt generate",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare",
-    "pretest": "node -e \"const v = +process.version.slice(1).split('.')[0]; if (v < 20) { console.error('\\x1b[31mNode 20+ required (found ' + process.version + '). Run: nvm use\\x1b[0m'); process.exit(1) }\"",
+    "pretest": "node -e \"const v = +process.version.slice(1).split('.')[0]; if (v < 22) { console.error('\\x1b[31mNode 22.18+ required (found ' + process.version + '). Run: nvm use\\x1b[0m'); process.exit(1) }\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
@@ -17,6 +17,7 @@
   "dependencies": {
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/theme-one-dark": "^6.1.3",
+    "@iconify-json/lucide": "^1.2.169",
     "@nuxt/ui": "^4.4.0",
     "@nuxtjs/seo": "^3.4.0",
     "@pinia/nuxt": "^0.11.3",
@@ -46,6 +47,7 @@
     "happy-dom": "^20.6.3",
     "prettier": "^3.8.1",
     "typescript": "^5.9.3",
-    "vitest": "^4.0.18"
+    "vitest": "^4.0.18",
+    "yaml": "^2"
   }
 }

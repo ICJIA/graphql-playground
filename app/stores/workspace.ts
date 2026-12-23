@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
 import type { QueryTab, Workspace, WorkspaceMap } from '~/types'
 import { playgroundConfig } from '~~/playground.config'
+import { getTokenStorageMode } from '~/utils/storage'
+import { normalizeWorkspaces, redactWorkspaces } from '~/utils/storedData'
 
 const STORAGE_KEY = playgroundConfig.storageKeys.workspaces
 
@@ -39,7 +41,7 @@ function loadWorkspaces(): WorkspaceMap {
   const raw = localStorage.getItem(STORAGE_KEY)
   if (!raw) return {}
   try {
-    return JSON.parse(raw)
+    return normalizeWorkspaces(JSON.parse(raw))
   } catch {
     return {}
   }
@@ -141,9 +143,10 @@ export const useWorkspaceStore = defineStore('workspace', {
       this.persist()
     },
 
-    /** Persists all workspaces to localStorage. */
+    /** Persists all workspaces to localStorage; in session-only mode, without results or named credentials. */
     persist() {
-      safePersist(STORAGE_KEY, JSON.stringify(this.workspaces))
+      const sessionOnly = getTokenStorageMode() === 'session'
+      safePersist(STORAGE_KEY, JSON.stringify(sessionOnly ? redactWorkspaces(this.workspaces) : this.workspaces))
     },
 
     /** Reloads state from localStorage (used for cross-tab synchronization). */

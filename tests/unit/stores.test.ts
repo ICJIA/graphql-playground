@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useEndpointsStore } from '../../app/stores/endpoints'
 import { useWorkspaceStore } from '../../app/stores/workspace'
@@ -42,6 +42,13 @@ describe('Endpoints Store', () => {
   it('stores bearer token on new endpoint', () => {
     const store = useEndpointsStore()
     store.addEndpoint('https://example.com/graphql', 'my-token')
+    expect(store.endpoints[0].bearerToken).toBe('my-token')
+  })
+
+  it('keeps the saved token when reconnecting without one', () => {
+    const store = useEndpointsStore()
+    store.addEndpoint('https://example.com/graphql', 'my-token')
+    store.addEndpoint('https://example.com/graphql')
     expect(store.endpoints[0].bearerToken).toBe('my-token')
   })
 

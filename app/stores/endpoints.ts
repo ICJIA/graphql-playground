@@ -1,25 +1,12 @@
 import { defineStore } from 'pinia'
 import type { SavedEndpoint } from '~/types'
 import { playgroundConfig } from '~~/playground.config'
+import { getTokenStorageMode } from '~/utils/storage'
+import { normalizeEndpoints } from '~/utils/storedData'
 
 const STORAGE_KEY_ENDPOINTS = playgroundConfig.storageKeys.endpoints
 const STORAGE_KEY_ACTIVE = playgroundConfig.storageKeys.activeEndpoint
-const STORAGE_KEY_SESSION_TOKENS = 'gql-playground-session-tokens'
-
-/** Returns the token storage preference from the settings store in localStorage. */
-function getTokenStorageMode(): 'local' | 'session' {
-  if (import.meta.server) return playgroundConfig.defaults.tokenStorage
-  try {
-    const raw = localStorage.getItem(playgroundConfig.storageKeys.settings)
-    if (raw) {
-      const settings = JSON.parse(raw)
-      if (settings.tokenStorage === 'session') return 'session'
-    }
-  } catch {
-    /* fall through */
-  }
-  return playgroundConfig.defaults.tokenStorage
-}
+const STORAGE_KEY_SESSION_TOKENS = playgroundConfig.sessionStorageKeys.tokens
 
 /** Loads session-stored bearer tokens (URL → token map). */
 function loadSessionTokens(): Record<string, string> {
@@ -38,7 +25,7 @@ function loadEndpoints(): SavedEndpoint[] {
   const raw = localStorage.getItem(STORAGE_KEY_ENDPOINTS)
   if (!raw) return []
   try {
-    const endpoints: SavedEndpoint[] = JSON.parse(raw)
+    const endpoints = normalizeEndpoints(JSON.parse(raw))
     // If using session storage for tokens, overlay session tokens onto endpoints
     if (getTokenStorageMode() === 'session') {
       const sessionTokens = loadSessionTokens()
@@ -79,18 +66,21 @@ export const useEndpointsStore = defineStore('endpoints', {
   },
 
   actions: {
-    /** Adds or updates an endpoint by URL and sets it as active, persisting changes to localStorage. */
-    addEndpoint(url: string, bearerToken: string = '') {
+    /**
+     * Adds or updates an endpoint by URL and sets it as active, persisting changes to localStorage.
+     * Reconnecting without a token keeps the one already saved.
+     */
+    addEndpoint(url: string, bearerToken?: string) {
       const existing = this.endpoints.find((e) => e.url === url)
       if (existing) {
         existing.lastUsed = new Date().toISOString()
-        existing.bearerToken = bearerToken
+        if (bearerToken !== undefined) existing.bearerToken = bearerToken
       } else {
         this.endpoints.push({
           url,
           label: url,
           lastUsed: new Date().toISOString(),
-          bearerToken
+          bearerToken: bearerToken ?? ''
         })
       }
       this.activeEndpoint = url

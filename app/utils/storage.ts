@@ -1,3 +1,17 @@
+import { playgroundConfig } from '~~/playground.config'
+
+/** Returns the token storage preference saved in localStorage. */
+export function getTokenStorageMode(): 'local' | 'session' {
+  if (import.meta.server) return playgroundConfig.defaults.tokenStorage
+  try {
+    const raw = localStorage.getItem(playgroundConfig.storageKeys.settings)
+    if (raw && JSON.parse(raw)?.tokenStorage === 'session') return 'session'
+  } catch {
+    /* fall through */
+  }
+  return playgroundConfig.defaults.tokenStorage
+}
+
 /**
  * Safe localStorage wrapper that handles QuotaExceededError gracefully.
  *

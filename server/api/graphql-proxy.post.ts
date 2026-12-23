@@ -5,15 +5,14 @@
  * bypassing CORS restrictions. Includes security hardening to prevent
  * SSRF, header injection, and abuse.
  *
- * This proxy is locked to same-origin requests only — it cannot be
- * called from external sites or scripts (origin/referer validation).
+ * Other websites cannot use it through a visitor's browser (origin check).
+ * That check is not authentication: a script can send any Origin header.
  */
 
 import { lookup } from 'node:dns/promises'
-import { request as httpsRequest } from 'node:https'
-import { request as httpRequest } from 'node:http'
-import { createGunzip, createInflate } from 'node:zlib'
 import { playgroundConfig } from '../../playground.config'
+import { pinnedRequest, UpstreamError } from '../utils/pinned-request'
+import { getRequestOrigin, isAllowedOrigin, isPrivateIP, sanitizeHeaders, unbracketHost } from '../utils/proxy-security'
 
 const ALLOWED_ORIGINS: readonly string[] = playgroundConfig.proxy.allowedOrigins
 const ALLOWED_HEADERS: readonly string[] = playgroundConfig.proxy.allowedHeaders
@@ -59,166 +58,6 @@ function isRateLimited(ip: string): boolean {
   }
 
   return false
-}
-
-/**
- * Checks whether an IP address is private, loopback, or reserved (SSRF protection).
- * Blocks IPv4: 10/8, 127/8, 172.16/12, 192.168/16, 169.254/16 (link-local/metadata), 0/8.
- * Blocks IPv6: ::1 (loopback), :: (unspecified), fc00::/7 (unique local), fe80::/10 (link-local).
- * Also handles IPv6-mapped IPv4 addresses (::ffff:x.x.x.x).
- * @param ip - The IP address string to evaluate.
- * @returns True if the address falls within a private/reserved range.
- */
-function isPrivateIP(ip: string): boolean {
-  // Strip IPv6-mapped IPv4 prefix (e.g., "::ffff:10.0.0.1" → "10.0.0.1")
-  let normalized = ip
-  if (normalized.startsWith('::ffff:')) {
-    normalized = normalized.slice(7)
-  }
-
-  // Check IPv4 private/reserved ranges
-  const parts = normalized.split('.').map(Number)
-  if (parts.length === 4 && parts.every((n) => !isNaN(n) && n >= 0 && n <= 255)) {
-    const [a, b] = parts
-    return (
-      a === 10 || // 10.0.0.0/8 (Class A private)
-      a === 127 || // 127.0.0.0/8 (loopback)
-      (a === 172 && b >= 16 && b <= 31) || // 172.16.0.0/12 (Class B private)
-      (a === 192 && b === 168) || // 192.168.0.0/16 (Class C private)
-      (a === 169 && b === 254) || // 169.254.0.0/16 (link-local / cloud metadata)
-      a === 0 // 0.0.0.0/8 (reserved)
-    )
-  }
-
-  // Check IPv6 private/reserved ranges
-  const lower = normalized.toLowerCase()
-  if (lower === '::1' || lower === '::') return true // loopback / unspecified
-
-  // Parse the first hex group to check range prefixes
-  const firstGroup = lower.split(':')[0]
-  if (firstGroup) {
-    const word = parseInt(firstGroup, 16)
-    if (!isNaN(word)) {
-      if (word >= 0xfc00 && word <= 0xfdff) return true // fc00::/7 (unique local)
-      if (word >= 0xfe80 && word <= 0xfebf) return true // fe80::/10 (link-local)
-    }
-  }
-
-  return false
-}
-
-/**
- * Makes an HTTP(S) request using a pre-resolved IP address to prevent DNS rebinding.
- * Connects directly to the resolved IP, using the original hostname for the Host header
- * and TLS SNI (servername), so certificates validate correctly.
- */
-function fetchWithPinnedIP(
-  url: URL,
-  resolvedIP: string,
-  options: { method: string; headers: Record<string, string>; body: string; timeout: number }
-): Promise<any> {
-  return new Promise((resolve, reject) => {
-    const isHttps = url.protocol === 'https:'
-    const reqFn = isHttps ? httpsRequest : httpRequest
-
-    const req = reqFn(
-      {
-        hostname: resolvedIP,
-        port: Number(url.port) || (isHttps ? 443 : 80),
-        path: url.pathname + url.search,
-        method: options.method,
-        headers: {
-          ...options.headers,
-          Host: url.host,
-          'Content-Length': Buffer.byteLength(options.body).toString()
-        },
-        timeout: options.timeout,
-        ...(isHttps ? { servername: url.hostname } : {})
-      },
-      (res) => {
-        // Reject redirects to prevent SSRF via 3xx → private IP
-        if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400) {
-          req.destroy()
-          reject(
-            Object.assign(new Error('Redirect responses are not followed (SSRF protection)'), { statusCode: 403 })
-          )
-          return
-        }
-
-        // Decompress if the upstream sends gzip or deflate
-        let stream: NodeJS.ReadableStream = res
-        const encoding = res.headers['content-encoding']
-        if (encoding === 'gzip') stream = res.pipe(createGunzip())
-        else if (encoding === 'deflate') stream = res.pipe(createInflate())
-
-        const chunks: Buffer[] = []
-        let totalSize = 0
-        stream.on('data', (chunk: Buffer) => {
-          totalSize += chunk.length
-          if (totalSize > MAX_RESPONSE_SIZE) {
-            req.destroy()
-            reject(Object.assign(new Error('Response exceeds maximum allowed size'), { statusCode: 413 }))
-            return
-          }
-          chunks.push(chunk)
-        })
-        stream.on('error', reject)
-        stream.on('end', () => {
-          const body = Buffer.concat(chunks).toString('utf-8')
-          try {
-            const data = JSON.parse(body)
-            // GraphQL servers often return errors with 4xx/5xx — pass the JSON through
-            resolve(data)
-          } catch {
-            if (res.statusCode && res.statusCode >= 400) {
-              reject(
-                Object.assign(new Error('Upstream endpoint returned an error'), {
-                  statusCode: res.statusCode
-                })
-              )
-            } else {
-              reject(new Error(`Non-JSON response (HTTP ${res.statusCode})`))
-            }
-          }
-        })
-      }
-    )
-
-    req.on('error', reject)
-    req.on('timeout', () => {
-      req.destroy()
-      reject(new Error('Request timed out'))
-    })
-
-    req.write(options.body)
-    req.end()
-  })
-}
-
-/**
- * Filters client-provided headers through the configured allowlist.
- * Always includes `Content-Type: application/json`; other headers are kept only if they appear in the allowlist.
- * @param customHeaders - Optional record of headers supplied by the client.
- * @returns A sanitized record of headers safe to forward to the upstream endpoint.
- */
-function sanitizeHeaders(customHeaders: Record<string, string> | undefined): Record<string, string> {
-  const sanitized: Record<string, string> = {
-    'Content-Type': 'application/json'
-  }
-
-  if (!customHeaders || typeof customHeaders !== 'object') {
-    return sanitized
-  }
-
-  for (const [key, value] of Object.entries(customHeaders)) {
-    if (typeof key === 'string' && typeof value === 'string' && ALLOWED_HEADERS.includes(key.toLowerCase())) {
-      // Reject values containing CRLF or null bytes (header injection prevention)
-      if (/[\r\n\0]/.test(value)) continue
-      sanitized[key] = value
-    }
-  }
-
-  return sanitized
 }
 
 /**
@@ -286,11 +125,10 @@ export default defineEventHandler(async (event) => {
 
   // --- Origin validation (prevent external abuse) ---
   const origin = getRequestHeader(event, 'origin')
-  const referer = getRequestHeader(event, 'referer')
 
   if (!import.meta.dev) {
-    const requestOrigin = origin || (referer ? new URL(referer).origin : null)
-    if (!requestOrigin || !ALLOWED_ORIGINS.includes(requestOrigin)) {
+    const requestOrigin = getRequestOrigin(origin, getRequestHeader(event, 'referer'))
+    if (!isAllowedOrigin(requestOrigin, getRequestHeader(event, 'host'), ALLOWED_ORIGINS)) {
       logProxyRequest({
         status: 'blocked',
         statusCode: 403,
@@ -308,7 +146,7 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   // --- Validate endpoint ---
-  const { endpoint, query, variables, headers: customHeaders } = body
+  const { endpoint, query, variables, headers: customHeaders } = body && typeof body === 'object' ? body : {}
 
   if (!endpoint || typeof endpoint !== 'string') {
     logProxyRequest({
@@ -328,7 +166,7 @@ export default defineEventHandler(async (event) => {
   try {
     parsedUrl = new URL(endpoint)
   } catch {
-    logProxyRequest({ status: 'blocked', statusCode: 400, reason: 'invalid_url', endpoint, ip: clientIP })
+    logProxyRequest({ status: 'blocked', statusCode: 400, reason: 'invalid_url', ip: clientIP })
     throw createError({
       statusCode: 400,
       statusMessage: 'Invalid endpoint URL format'
@@ -351,7 +189,8 @@ export default defineEventHandler(async (event) => {
   }
 
   // Block requests to private/internal addresses (SSRF protection)
-  if (BLOCKED_HOSTNAMES.includes(parsedUrl.hostname) || isPrivateIP(parsedUrl.hostname)) {
+  const hostname = unbracketHost(parsedUrl.hostname)
+  if (BLOCKED_HOSTNAMES.includes(parsedUrl.hostname) || isPrivateIP(hostname)) {
     logProxyRequest({
       status: 'blocked',
       statusCode: 403,
@@ -365,13 +204,13 @@ export default defineEventHandler(async (event) => {
     })
   }
 
-  // DNS resolution check: resolve hostname and verify the IP is not private.
+  // DNS resolution check: resolve hostname and verify that none of its IPs is private.
   // The resolved IP is reused for the actual request (pinned DNS) to prevent
   // DNS rebinding / TOCTOU attacks where a second lookup returns a different IP.
   let resolvedIP: string
   try {
-    const { address } = await lookup(parsedUrl.hostname)
-    if (isPrivateIP(address)) {
+    const addresses = await lookup(hostname, { all: true })
+    if (addresses.some(({ address }) => isPrivateIP(address))) {
       logProxyRequest({
         status: 'blocked',
         statusCode: 403,
@@ -384,7 +223,7 @@ export default defineEventHandler(async (event) => {
         statusMessage: 'Requests to private or internal addresses are not allowed'
       })
     }
-    resolvedIP = address
+    resolvedIP = addresses[0]!.address
   } catch (error: any) {
     if (error?.statusCode === 403) throw error
     logProxyRequest({
@@ -447,16 +286,16 @@ export default defineEventHandler(async (event) => {
   }
 
   // --- Build safe headers ---
-  const fetchHeaders = sanitizeHeaders(customHeaders)
+  const fetchHeaders = sanitizeHeaders(customHeaders, ALLOWED_HEADERS)
   const operation = extractOperationName(query)
 
   // --- Forward request (using pinned IP to prevent DNS rebinding) ---
   try {
-    const result = await fetchWithPinnedIP(parsedUrl, resolvedIP, {
-      method: 'POST',
+    const result = await pinnedRequest(parsedUrl, resolvedIP, {
       headers: fetchHeaders,
       body: JSON.stringify({ query, variables: variables || undefined }),
-      timeout: REQUEST_TIMEOUT
+      timeout: REQUEST_TIMEOUT,
+      maxResponseSize: MAX_RESPONSE_SIZE
     })
 
     logProxyRequest({
@@ -471,7 +310,7 @@ export default defineEventHandler(async (event) => {
 
     return result
   } catch (error: any) {
-    const statusCode = error?.statusCode || 502
+    const statusCode = error instanceof UpstreamError ? error.statusCode : 502
     logProxyRequest({
       status: 'error',
       statusCode,
@@ -484,7 +323,7 @@ export default defineEventHandler(async (event) => {
     })
     throw createError({
       statusCode,
-      statusMessage: 'Failed to reach the GraphQL endpoint'
+      statusMessage: error instanceof UpstreamError ? error.message : 'Failed to reach the GraphQL endpoint'
     })
   }
 })
