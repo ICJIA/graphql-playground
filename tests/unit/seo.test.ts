@@ -54,8 +54,9 @@ describe('SEO configuration', () => {
   describe('nuxt.config.ts SEO module', () => {
     const config = readConfig()
 
-    it('includes @nuxtjs/seo module', () => {
-      expect(config).toContain("'@nuxtjs/seo'")
+    it('includes the robots and sitemap modules', () => {
+      expect(config).toContain("'@nuxtjs/robots'")
+      expect(config).toContain("'@nuxtjs/sitemap'")
     })
 
     it('has site config block with liveUrl', () => {
@@ -71,16 +72,6 @@ describe('SEO configuration', () => {
     it('has robots config', () => {
       expect(config).toContain('robots:')
       expect(config).toContain("allow: '/'")
-    })
-
-    it('disables ogImage sub-module (static image used)', () => {
-      expect(config).toContain('ogImage:')
-      expect(config).toContain('enabled: false')
-    })
-
-    it('disables schemaOrg (incompatible with ssr: false)', () => {
-      expect(config).toContain('schemaOrg:')
-      expect(config).toContain('ssr: false')
     })
   })
 

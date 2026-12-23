@@ -1,13 +1,13 @@
 import { playgroundConfig } from './playground.config'
 
 export default defineNuxtConfig({
-  modules: ['@nuxt/ui', '@pinia/nuxt', '@nuxt/eslint', '@nuxtjs/seo'],
+  modules: ['@nuxt/ui', '@pinia/nuxt', '@nuxt/eslint', '@nuxtjs/robots', '@nuxtjs/sitemap'],
 
   css: ['~/assets/css/main.css', '~/assets/css/splitpanes.css'],
 
   ssr: false,
 
-  // ── Site-wide SEO config (consumed by @nuxtjs/seo sub-modules) ──
+  // ── Site-wide SEO config (consumed by the sitemap and robots modules) ──
   site: {
     url: playgroundConfig.app.liveUrl,
     name: playgroundConfig.app.name,
@@ -60,16 +60,6 @@ export default defineNuxtConfig({
   // ── Robots ──
   robots: {
     groups: [{ userAgent: '*', allow: '/' }]
-  },
-
-  // ── Disable OG image generation (we use a static image) ──
-  ogImage: {
-    enabled: false
-  },
-
-  // ── Schema.org disabled (requires SSR) ──
-  schemaOrg: {
-    enabled: false
   },
 
   // ── Icons ship with the app: the CSP blocks api.iconify.design, and no visit should reach a third party ──

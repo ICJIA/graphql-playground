@@ -106,7 +106,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Quick-start guide | No | Yes — example endpoints and keyboard shortcuts on launch, re-openable via status bar |
 | Modern UI framework | Custom CSS | Nuxt UI 4 component library |
 | Theme | Legacy dark theme | Modern dark theme with Tailwind CSS v4 |
-| Test suite | None | 385 tests (unit, component, API) via Vitest |
+| Test suite | None | 383 tests (unit, component, API) via Vitest |
 
 ---
 
@@ -258,7 +258,7 @@ The build outputs to `.output/` and includes both the static SPA and the Netlify
 
 ### Run tests
 
-The project includes 385 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
+The project includes 383 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
 
 ```bash
 # Run all tests
@@ -284,7 +284,7 @@ yarn test:watch
 | `tests/api/graphql-proxy.test.ts` | 66 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, resource limits, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
 | `tests/api/proxy-handler.test.ts` | 24 | The real request handler and upstream client against local servers: origin checks, SSRF gaps, redirects, cut-off and trickling responses, decompression limits, logging |
 | `tests/components/WelcomeGuide.test.ts` | 9 | Rendering, example endpoints, manual endpoint option, emit events, content, modal prop styling |
-| `tests/unit/seo.test.ts` | 34 | SEO asset validation (OG image PNG integrity, file sizes), meta tag coverage (OG, Twitter Card, theme-color, author, keywords), link tags (canonical, favicon), @nuxtjs/seo module config (sitemap, robots, ogImage/schemaOrg disabled), HTML attributes |
+| `tests/unit/seo.test.ts` | 32 | SEO asset validation (OG image PNG integrity, file sizes), meta tag coverage (OG, Twitter Card, theme-color, author, keywords), link tags (canonical, favicon), robots and sitemap module config, HTML attributes |
 | `tests/components/ResultsPanel.test.ts` | 5 | Placeholder state, results display, response details, button visibility |
 
 ---
@@ -495,7 +495,7 @@ The red team attacked version 1.2.0: its source, the live site, the built Netlif
 | 9 | Low | **Every visit contacted a third party**, `api.iconify.design`, for icons. | Icons ship with the app. | Fixed (checked in a browser, no automated test) |
 | 10 | Low | **CSV downloads could carry spreadsheet formulas** from an untrusted API, and YAML downloads could be invalid or change values. | Formulas are defused, and YAML strings are quoted unless plainly safe. | Fixed |
 | 11 | Low | **A malformed `Referer` or empty body caused an unhandled error**, and a rejected URL was logged as typed. | Both get a clean 403 or 400, and logs hold only the hostname. | Fixed |
-| 12 | Low | **Outdated dependencies**: `yarn audit` counted 13 critical and 200 high advisories, mostly in build tools. None was found to be exploitable on the live site. | All packages updated within their ranges, and Node 22.14.0 to 22.23.4. Now 0 critical and 22 high, all in build-time packages (`tar`, `parse5`) that need major upgrades upstream. | Mostly fixed |
+| 12 | Low | **Outdated dependencies**: `yarn audit` counted 13 critical and 200 high advisories, mostly in build tools. None was found to be exploitable on the live site. | All packages updated within their ranges, and Node 22.14.0 to 22.23.4. Version 1.4.1 cleared the rest by updating `tar`, `glob` and `happy-dom` and removing unused SEO modules. `yarn audit` reported 0 advisories on December 23, 2026. | Fixed |
 | 13 | Process | **The proxy and export tests checked copies of the code**, so they passed whatever the real code did. | The code moved into modules that the tests import. | Fixed |
 
 #### Open and accepted
@@ -684,7 +684,7 @@ graphql-playground/
 | [Pinia](https://pinia.vuejs.org) | 3.x | State management with localStorage persistence |
 | [splitpanes](https://antoniandre.github.io/splitpanes/) | 4.x | Resizable split pane layout |
 | [Nitro](https://nitro.build) | 2.14.x | Server engine (powers the proxy function) |
-| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (385 tests) |
+| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (383 tests) |
 | [ESLint](https://eslint.org) | 10.x | Linting via [@nuxt/eslint](https://eslint.nuxt.com/) with Prettier integration |
 | [Prettier](https://prettier.io) | 3.x | Code formatting (no semis, single quotes, 120 char width) |
 | [Netlify](https://www.netlify.com) | — | Hosting (static files + serverless functions) |
