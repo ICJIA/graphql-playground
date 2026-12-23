@@ -16,7 +16,7 @@ export function findQueryProblem(query: string): QueryProblem | undefined {
     for (const definition of parse(query, { noLocation: true }).definitions) {
       if (definition.kind === Kind.OPERATION_DEFINITION && definition.operation !== 'query') {
         const reason = definition.operation
-        return { reason, message: `Only queries can run here: this playground does not send ${reason}s` }
+        return { reason, message: `Only queries are allowed here, not ${reason}s` }
       }
     }
   } catch (error) {

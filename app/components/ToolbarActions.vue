@@ -30,6 +30,7 @@
 import type { HistoryEntry } from '~/composables/useHistory'
 import { pickOperation } from '~/utils/operations'
 import { buildRequestHeaders } from '~/utils/requestHeaders'
+import { findQueryProblem } from '~~/shared/utils/readOnly'
 
 const endpointsStore = useEndpointsStore()
 const workspaceStore = useWorkspaceStore()
@@ -57,6 +58,14 @@ function copyCurl() {
   const endpoint = endpointsStore.activeEndpointData
   const tab = workspaceStore.activeTab
   if (!endpoint || !tab) return
+
+  // Read-only covers the terminal too: no command for what the playground will not send
+  const problem = findQueryProblem(tab.query)
+  if (problem) {
+    const title = problem.reason === 'syntax' ? 'Check the query syntax' : 'Not copied: this playground is read-only'
+    toast.add({ title, description: problem.message, icon: 'i-lucide-x-circle', color: 'error' })
+    return
+  }
 
   const body: Record<string, any> = { query: tab.query }
   if (tab.variables?.trim()) {
