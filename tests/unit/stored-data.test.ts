@@ -35,10 +35,58 @@ describe('redactSecrets', () => {
     )
   })
 
-  it('leaves pagination tokens, other names and embedded text alone', () => {
-    for (const text of ['{"nextToken": "abc"}', '{"title": "the password: rules"}', '{ user(id: "7") { token } }']) {
-      expect(redactSecrets(text)).toBe(text)
+  it.each([
+    ['a list', '{"tokens": ["LEAK", "LEAK"], "first": 5}', '{"tokens": "[redacted]", "first": 5}'],
+    ['an object', '{"credentials": {"user": "LEAK", "n": [1, "}"]}}', '{"credentials": "[redacted]"}'],
+    ['a number', '{"password": 123456}', '{"password": "[redacted]"}'],
+    [
+      'a nested name',
+      '{"input": {"auth": [{"client_secret": "LEAK"}]}}',
+      '{"input": {"auth": [{"client_secret": "[redacted]"}]}}'
+    ],
+    ['JSON in a string', '{"body": "{\\"password\\":\\"LEAK\\"}"}', '{"body": "{\\"password\\":\\"[redacted]\\"}"}'],
+    ['a string still being typed', '{"password": "LEAK', '{"password": "[redacted]"'],
+    ['a list still being typed', '{"tokens": ["LEAK", "LE', '{"tokens": "[redacted]"'],
+    ['single quotes', "{'password': 'LEAK'}", '{\'password\': "[redacted]"}'],
+    [
+      'a variable default',
+      'query ($a: Int $password: String! = "LEAK", $ids: [ID!] = ["7"]) { a }',
+      'query ($a: Int $password: String! = "[redacted]", $ids: [ID!] = ["7"]) { a }'
+    ],
+    ['a block string', '{ login(password: """LEAK\n"LEAK""") { id } }', '{ login(password: "[redacted]") { id } }'],
+    [
+      'an input object',
+      '{ a(in: {apiKeys: ["LEAK"], id: 3}) { id } }',
+      '{ a(in: {apiKeys: "[redacted]", id: 3}) { id } }'
+    ],
+    ['a comment', '# don\'t\n# password: "LEAK"\n{ a }', '# don\'t\n# password: "[redacted]"\n{ a }']
+  ])('redacts %s', (_what, text, expected) => {
+    expect(redactSecrets(text)).toBe(expected)
+  })
+
+  it.each([
+    '{"nextToken": "abc"}',
+    '{"title": "the password: rules", "note": "say \\"password: \\\\\\"x\\\\\\"\\""}',
+    '{ user(id: "7") { token password: name } }',
+    '{ ask(maxTokens: 100, hasPassword: true) { tokenCount } }',
+    'query ($token: String!, $keys: [String!]!) { me(token: $token) { id } }',
+    '{"big": 12345678901234567890, "token": null}'
+  ])('leaves %s alone', (text) => {
+    expect(redactSecrets(text)).toBe(text)
+  })
+
+  it('stays fast on large and hostile text', () => {
+    const started = performance.now()
+    for (const text of [
+      '"a'.repeat(100_000),
+      '['.repeat(200_000),
+      'token:['.repeat(30_000),
+      '$a:'.repeat(60_000),
+      'a'.repeat(300_000)
+    ]) {
+      redactSecrets(text)
     }
+    expect(performance.now() - started).toBeLessThan(1000)
   })
 })
 
@@ -131,6 +179,19 @@ describe('import', () => {
     const endpoints = [{ url: 'javascript:alert(1)' }, { url: 'https://evil.example/graphql', label: url }]
     const result = parseImport(file({ endpoints: JSON.stringify(endpoints) }), current)
     expect(JSON.parse(result.endpoints!).map((e: any) => e.label)).toEqual(['https://evil.example/graphql'])
+  })
+
+  it('redacts an old, unredacted file in session-only mode, and keeps it whole in persistent mode', () => {
+    const old = file({
+      workspaces: JSON.stringify(workspaces),
+      history: JSON.stringify([{ query: tab.query, variables: tab.variables, timestamp: '', endpoint: url }])
+    })
+    const session = parseImport(old, current)
+    expect(Object.values(session).join()).not.toMatch(SECRETS)
+    expect(session.workspaces).toContain('ann')
+    const local = parseImport(old, { ...current, settings: { ...settings, tokenStorage: 'local' } })
+    expect(local.workspaces).toContain('eyJ.secret')
+    expect(local.history).toContain('hunter2')
   })
 
   it('never turns session-only token storage off', () => {

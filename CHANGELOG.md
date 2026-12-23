@@ -17,7 +17,7 @@ Red team / blue team security review. Findings, fixes and open risks are in the 
 - **Security headers and a hash-based CSP on the HTML** — they were only ever sent with static files
 - **Proxy deadline** — 30 seconds for the whole upstream exchange; cut-off compressed responses no longer hang
 - **SSRF filter** allows only public unicast addresses and checks every address a name resolves to
-- **Session Only mode** no longer saves results, and redacts named credentials in saved queries, variables and history
+- **Session Only mode** no longer saves results, and redacts named credentials in saved and imported queries, variables and history
 - **Exports** leave out results and named credentials as well as tokens
 - **Imports** are validated; damaged storage can no longer stop the app from loading
 - **Clear All Data** also removes session-only tokens
@@ -27,7 +27,7 @@ Red team / blue team security review. Findings, fixes and open risks are in the 
 
 ### Added
 - Brotli responses, public IPv6 endpoints, and use of the proxy from Netlify deploy previews
-- 76 tests (338 total); the proxy and export tests now run the real code instead of copies
+- 95 tests (357 total); the proxy and export tests now run the real code instead of copies
 
 ### Changed
 - Upstream failures say what went wrong (redirect, timeout, size, HTTP status) instead of "Failed to reach the GraphQL endpoint"

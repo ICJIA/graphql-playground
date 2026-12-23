@@ -95,19 +95,142 @@ export function normalizeHistory(value: unknown): HistoryEntry[] {
 
 // --- Redaction ---
 
-const SECRET_NAME = /passw(or)?d|pwd|passphrase|secret|token|jwt|api[-_]?key|authorization|credential/i
+const REDACTED = '"[redacted]"'
+const SECRET_NAME =
+  /passw(or)?d|pwd|passphrase|secret|token|jwt|bearer|(api|private|access)[-_]?key|authorization|credential/i
 const PAGINATION_TOKEN = /^(next|prev|previous|page|continuation|sync)[-_]?token$/i
-const NAMED_STRING = /(["']?)([\w-]+)\1(\s*:\s*)("""[\s\S]*?"""|"(?:[^"\\\n]|\\.)*")/g
+/** Names such as `maxTokens`, whose number is an amount and not a credential. */
+const AMOUNT = /(tokens|count|limit)$/i
+
+const COLON = /\s*:\s*/y
+const WORD = /[\w-]+/y
+const NUMBER = /-?\d[\w.+-]*/y
+const QUOTED_NAME = /'([\w-]+)'(?=\s*:)/y
+const VARIABLE_DEFAULT = /\$(\w+)\s*:[\w![\]\s]+=\s*/y
+const EMBEDDED_CODE = /^\s*([{[]|(query|mutation|subscription)\b)/
+
+function matchAt(pattern: RegExp, text: string, index: number): RegExpExecArray | null {
+  pattern.lastIndex = index
+  return pattern.exec(text)
+}
+
+/** Finds the end of the string that opens at `start`. One that is never closed ends with its line. */
+function readString(text: string, start: number): { end: number; closed: boolean } {
+  if (text.startsWith('"""', start)) {
+    let close = text.indexOf('"""', start + 3)
+    while (close !== -1 && text[close - 1] === '\\') close = text.indexOf('"""', close + 3)
+    return close === -1 ? { end: text.length, closed: false } : { end: close + 3, closed: true }
+  }
+  let i = start + 1
+  while (i < text.length && text[i] !== '\n') {
+    if (text[i] === text[start]) return { end: i + 1, closed: true }
+    i += text[i] === '\\' ? 2 : 1
+  }
+  return { end: Math.min(i, text.length), closed: false }
+}
+
+/** Finds the end of a literal value at `start`: a string, number, list or object. Returns -1 for anything else. */
+function readValue(text: string, start: number, name: string): number {
+  const first = text[start]
+  if (first === '"' || first === "'") return readString(text, start).end
+  if (first !== '[' && first !== '{') {
+    const number = AMOUNT.test(name) ? null : matchAt(NUMBER, text, start)
+    return number ? start + number[0].length : -1
+  }
+  let depth = 0
+  let i = start
+  while (i < text.length) {
+    const char = text[i]!
+    if (char === '"') {
+      i = readString(text, i).end
+      continue
+    }
+    if (char === '[' || char === '{') depth++
+    if (char === ']' || char === '}') depth--
+    i++
+    if (depth === 0) return i
+  }
+  return text.length
+}
+
+/** Redacts JSON or GraphQL carried inside a string; returns the string unchanged when there is none. */
+function redactEmbedded(source: string, closed: boolean): string {
+  if (source.startsWith('"""')) {
+    const inner = source.slice(3, closed ? -3 : undefined)
+    return EMBEDDED_CODE.test(inner) ? `"""${redactSecrets(inner)}${closed ? '"""' : ''}` : source
+  }
+  const inner = parseJson(closed ? source : `${source}"`)
+  if (typeof inner !== 'string' || !EMBEDDED_CODE.test(inner)) return source
+  const redacted = redactSecrets(inner)
+  if (redacted === inner) return source
+  const quoted = JSON.stringify(redacted)
+  return closed ? quoted : quoted.slice(0, -1)
+}
 
 /**
- * Replaces string values whose name looks like a credential (`password`,
- * `apiKey`, `jwt`…). Works on query arguments and on JSON variables, including
- * JSON that is still being typed and does not parse yet.
+ * Replaces literal values whose name looks like a credential (`password`,
+ * `apiKey`, `jwt`…): strings, numbers, and whole lists and objects.
+ *
+ * It scans the text once instead of parsing it, so it covers GraphQL and JSON
+ * alike, keeps the user's formatting and comments, and works on text that is
+ * still being typed.
  */
 export function redactSecrets(text: string): string {
-  return text.replace(NAMED_STRING, (match, quote: string, name: string, separator: string) =>
-    SECRET_NAME.test(name) && !PAGINATION_TOKEN.test(name) ? `${quote}${name}${quote}${separator}"[redacted]"` : match
-  )
+  let out = ''
+  let i = 0
+
+  /** Copies the source up to `end`. */
+  const copyTo = (end: number) => {
+    out += text.slice(i, end)
+    i = end
+  }
+  /** Replaces the value at `i` if `name` calls for it. */
+  const redactValueOf = (name: string) => {
+    if (!SECRET_NAME.test(name) || PAGINATION_TOKEN.test(name)) return
+    const end = readValue(text, i, name)
+    if (end === -1) return
+    out += REDACTED
+    i = end
+  }
+
+  while (i < text.length) {
+    const char = text[i]!
+
+    if (char === '"') {
+      const { end, closed } = readString(text, i)
+      const colon = matchAt(COLON, text, end)
+      if (colon) {
+        const name = text.slice(i + 1, closed ? end - 1 : end)
+        copyTo(end + colon[0].length)
+        redactValueOf(name)
+      } else {
+        out += redactEmbedded(text.slice(i, end), closed)
+        i = end
+      }
+      continue
+    }
+
+    if (char === '$') {
+      const variable = matchAt(VARIABLE_DEFAULT, text, i)
+      const name = matchAt(WORD, text, i + 1)
+      copyTo(i + (variable?.[0].length ?? 1 + (name?.[0].length ?? 0)))
+      if (variable) redactValueOf(variable[1]!)
+      continue
+    }
+
+    const name = matchAt(QUOTED_NAME, text, i) ?? matchAt(WORD, text, i)
+    if (!name) {
+      copyTo(i + 1)
+      continue
+    }
+    copyTo(i + name[0].length)
+    const colon = matchAt(COLON, text, i)
+    if (colon) {
+      copyTo(i + colon[0].length)
+      redactValueOf(name[1] ?? name[0])
+    }
+  }
+  return out
 }
 
 /** Workspaces without results, and with credentials in queries and variables redacted. */
@@ -157,7 +280,8 @@ export function sanitizeForExport(name: string, value: string | null): string | 
  *
  * Tokens in the file are ignored and `current.tokens` are kept. A label is
  * reset to its URL, so a file cannot pass one server off as another. The
- * token storage mode is never changed.
+ * token storage mode is never changed, and in session-only mode the file's
+ * results and credentials are dropped, as they are from everything else saved.
  */
 export function parseImport(
   text: string,
@@ -167,8 +291,10 @@ export function parseImport(
   if (!isRecord(data)) throw new Error('Not an export file')
 
   const result: Partial<Record<StorageName, string>> = {}
+  const sessionOnly = current.settings.tokenStorage === 'session'
 
-  const workspaces = normalizeWorkspaces(parseJson(data.workspaces))
+  const imported = normalizeWorkspaces(parseJson(data.workspaces))
+  const workspaces = sessionOnly ? redactWorkspaces(imported) : imported
   if (Object.keys(workspaces).length > 0) result.workspaces = JSON.stringify(workspaces)
 
   const endpoints = normalizeEndpoints(parseJson(data.endpoints)).map((ep) => ({
@@ -184,7 +310,7 @@ export function parseImport(
   }
 
   const history = normalizeHistory(parseJson(data.history))
-  if (history.length > 0) result.history = JSON.stringify(history)
+  if (history.length > 0) result.history = JSON.stringify(sessionOnly ? redactHistory(history) : history)
 
   const settings = parseJson(data.settings)
   if (isRecord(settings) && typeof settings.editorFontSize === 'number') {

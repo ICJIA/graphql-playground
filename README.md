@@ -106,7 +106,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Quick-start guide | No | Yes — example endpoints and keyboard shortcuts on launch, re-openable via status bar |
 | Modern UI framework | Custom CSS | Nuxt UI 4 component library |
 | Theme | Legacy dark theme | Modern dark theme with Tailwind CSS v4 |
-| Test suite | None | 338 tests (unit, component, API) via Vitest |
+| Test suite | None | 357 tests (unit, component, API) via Vitest |
 
 ---
 
@@ -254,7 +254,7 @@ The build outputs to `.output/` and includes both the static SPA and the Netlify
 
 ### Run tests
 
-The project includes 338 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
+The project includes 357 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
 
 ```bash
 # Run all tests
@@ -273,7 +273,7 @@ yarn test:watch
 | `tests/unit/storage-safety.test.ts` | 6 | localStorage quota handling (safePersist), cross-tab synchronization (syncFromStorage for endpoints, workspaces, settings) |
 | `tests/unit/useHistory.test.ts` | 7 | History CRUD, entry limits, localStorage sync, clear |
 | `tests/unit/export-formats.test.ts` | 62 | CSV, Markdown, YAML, TypeScript export — flattening, escaping, spreadsheet formulas, YAML round trips through a real parser |
-| `tests/unit/stored-data.test.ts` | 14 | Secret redaction, session-only storage, damaged storage, export and import validation |
+| `tests/unit/stored-data.test.ts` | 33 | Secret redaction, session-only storage, damaged storage, export and import validation |
 | `tests/unit/security-headers.test.ts` | 2 | Content Security Policy script hashes and fixed security headers |
 | `tests/api/graphql-proxy.test.ts` | 67 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, resource limits, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
 | `tests/api/proxy-handler.test.ts` | 24 | The real request handler and upstream client against local servers: origin checks, SSRF gaps, redirects, cut-off and trickling responses, decompression limits, logging |
@@ -480,7 +480,7 @@ The red team attacked version 1.2.0: its source, the live site, the built Netlif
 |---|----------|---------|-----|--------|
 | 1 | Medium | **The page had no CSP, clickjacking or referrer protection.** Netlify applies `netlify.toml` headers only to static files, and a function serves the HTML. The CSP build script looked in a folder the Netlify build never creates. | A server plugin sets the headers on every function response and a hash-based CSP on the HTML. | Fixed |
 | 2 | Medium | **An endpoint could hold the proxy open.** A compressed response that was cut off never finished, and a slow trickle ignored the 30-second timeout. | One deadline covers the whole exchange, and stream errors end the request. | Fixed |
-| 3 | Medium | **Credentials were saved outside the token field.** Passwords in variables, and tokens returned by login mutations, went into `localStorage` even in Session Only mode, and into export files. | Session Only no longer saves results and redacts named credentials. Exports always do both. | Fixed |
+| 3 | Medium | **Credentials were saved outside the token field.** Passwords in variables, and tokens returned by login mutations, went into `localStorage` even in Session Only mode, and into export files. | Session Only no longer saves results, and redacts named credentials in everything it saves or imports. Exports always do both. | Fixed |
 | 4 | Medium | **"Clear All Data" left bearer tokens behind** in Session Only mode. | It clears `sessionStorage` too. | Fixed (checked in a browser, no automated test) |
 | 5 | Medium | **A malformed import file broke the app for good.** It showed an error page on every load until browser storage was cleared by hand. | Imports are validated first, and damaged storage loads as empty. | Fixed |
 | 6 | Low | **The SSRF filter had gaps**: carrier-grade NAT, multicast, reserved, NAT64, 6to4 and hex-form mapped addresses. It also blocked real sites such as `fcbarcelona.com`, reading the name as an IPv6 address. | Only public unicast addresses pass, and names are judged by what they resolve to. | Fixed |
@@ -673,7 +673,7 @@ graphql-playground/
 | [Pinia](https://pinia.vuejs.org) | 3.x | State management with localStorage persistence |
 | [splitpanes](https://antoniandre.github.io/splitpanes/) | 4.x | Resizable split pane layout |
 | [Nitro](https://nitro.build) | 2.14.x | Server engine (powers the proxy function) |
-| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (338 tests) |
+| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (357 tests) |
 | [ESLint](https://eslint.org) | 10.x | Linting via [@nuxt/eslint](https://eslint.nuxt.com/) with Prettier integration |
 | [Prettier](https://prettier.io) | 3.x | Code formatting (no semis, single quotes, 120 char width) |
 | [Netlify](https://www.netlify.com) | — | Hosting (static files + serverless functions) |
