@@ -17,7 +17,7 @@
     </header>
 
     <!-- Connected: show playground -->
-    <main v-if="endpointsStore.activeEndpoint && !forceQuickstart" class="flex-1 flex flex-col overflow-hidden">
+    <main v-if="isPlaygroundShown" class="flex-1 flex flex-col overflow-hidden">
       <!-- Tab bar + toolbar -->
       <div class="flex items-center justify-between px-4 py-1 border-b border-gray-800">
         <div class="flex-1">
@@ -165,6 +165,7 @@ const toast = useToast()
 const settingsOpen = ref(false)
 const endpointSelector = ref()
 const forceQuickstart = ref(false)
+const isPlaygroundShown = computed(() => Boolean(endpointsStore.activeEndpoint) && !forceQuickstart.value)
 
 // Check for ?quickstart=true URL parameter — forces the welcome guide to show
 onMounted(() => {
@@ -212,6 +213,17 @@ async function onQuickConnect(url: string, exampleQuery?: string) {
     }
   }
 }
+
+// Shown wherever the user tries to run, connect or browse without an endpoint
+const askForEndpoint = useEndpointPrompt(onQuickConnectFromGuide)
+provide('askForEndpoint', askForEndpoint)
+
+/** The run shortcut has no editor to handle it until an endpoint is connected. */
+function onRunShortcut(event: KeyboardEvent) {
+  if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !isPlaygroundShown.value) askForEndpoint()
+}
+onMounted(() => window.addEventListener('keydown', onRunShortcut))
+onUnmounted(() => window.removeEventListener('keydown', onRunShortcut))
 
 const operationNames = computed(() => getOperationNames(workspaceStore.activeTab?.query ?? ''))
 const selectedOperation = computed(() => {

@@ -106,7 +106,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Quick-start guide | No | Yes — example endpoints and keyboard shortcuts on launch, re-openable via status bar |
 | Modern UI framework | Custom CSS | Nuxt UI 4 component library |
 | Theme | Legacy dark theme | Modern dark theme with Tailwind CSS v4 |
-| Test suite | None | 383 tests (unit, component, API) via Vitest |
+| Test suite | None | 384 tests (unit, component, API) via Vitest |
 
 ---
 
@@ -259,7 +259,7 @@ The build outputs to `.output/` and includes both the static SPA and the Netlify
 
 ### Run tests
 
-The project includes 383 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
+The project includes 384 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
 
 ```bash
 # Run all tests
@@ -275,6 +275,7 @@ yarn test:watch
 | `tests/unit/stores.test.ts` | 53 | Real Pinia store instances — endpoints (add, remove, sort, persist, bearer tokens), workspaces (tabs, auto-naming, close protection, getters), settings (update, reset, defaults) |
 | `tests/unit/useGraphQL.test.ts` | 22 | Query execution, cancelling, operation choice, response details, result storage, variable parsing (valid/invalid JSON), bearer token headers, error handling, history recording, isExecuting lifecycle |
 | `tests/unit/custom-headers.test.ts` | 9 | Which headers are forwarded, where their values are stored, export and import, renaming endpoints, operation names |
+| `tests/unit/useEndpointPrompt.test.ts` | 1 | The message shown when no endpoint is connected, and its sample buttons |
 | `tests/unit/useSchema.test.ts` | 20 | Schema introspection, SDL generation, type counting, computed types, abort handling, exponential backoff retry, endpoint change guards, toast notifications |
 | `tests/unit/storage-safety.test.ts` | 6 | localStorage quota handling (safePersist), cross-tab synchronization (syncFromStorage for endpoints, workspaces, settings) |
 | `tests/unit/useHistory.test.ts` | 7 | History CRUD, entry limits, localStorage sync, clear |
@@ -623,6 +624,7 @@ graphql-playground/
 │   ├── composables/
 │   │   ├── useGraphQL.ts         # Query execution logic
 │   │   ├── useSchema.ts          # Schema introspection + parsing (exponential backoff)
+│   │   ├── useEndpointPrompt.ts  # Asks for an endpoint, with samples
 │   │   └── useHistory.ts         # Query history management
 │   ├── plugins/
 │   │   └── storage-sync.client.ts # Cross-tab localStorage synchronization
@@ -685,7 +687,7 @@ graphql-playground/
 | [Pinia](https://pinia.vuejs.org) | 3.x | State management with localStorage persistence |
 | [splitpanes](https://antoniandre.github.io/splitpanes/) | 4.x | Resizable split pane layout |
 | [Nitro](https://nitro.build) | 2.14.x | Server engine (powers the proxy function) |
-| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (383 tests) |
+| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (384 tests) |
 | [ESLint](https://eslint.org) | 10.x | Linting via [@nuxt/eslint](https://eslint.nuxt.com/) with Prettier integration |
 | [Prettier](https://prettier.io) | 3.x | Code formatting (no semis, single quotes, 120 char width) |
 | [Netlify](https://www.netlify.com) | — | Hosting (static files + serverless functions) |
