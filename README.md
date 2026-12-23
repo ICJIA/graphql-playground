@@ -106,7 +106,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Quick-start guide | No | Yes — example endpoints and keyboard shortcuts on launch, re-openable via status bar |
 | Modern UI framework | Custom CSS | Nuxt UI 4 component library |
 | Theme | Legacy dark theme | Modern dark theme with Tailwind CSS v4 |
-| Test suite | None | 357 tests (unit, component, API) via Vitest |
+| Test suite | None | 367 tests (unit, component, API) via Vitest |
 
 ---
 
@@ -254,7 +254,7 @@ The build outputs to `.output/` and includes both the static SPA and the Netlify
 
 ### Run tests
 
-The project includes 357 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
+The project includes 367 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
 
 ```bash
 # Run all tests
@@ -273,7 +273,8 @@ yarn test:watch
 | `tests/unit/storage-safety.test.ts` | 6 | localStorage quota handling (safePersist), cross-tab synchronization (syncFromStorage for endpoints, workspaces, settings) |
 | `tests/unit/useHistory.test.ts` | 7 | History CRUD, entry limits, localStorage sync, clear |
 | `tests/unit/export-formats.test.ts` | 62 | CSV, Markdown, YAML, TypeScript export — flattening, escaping, spreadsheet formulas, YAML round trips through a real parser |
-| `tests/unit/stored-data.test.ts` | 33 | Secret redaction, session-only storage, damaged storage, export and import validation |
+| `tests/unit/redact-secrets.test.ts` | 30 | Credential redaction in GraphQL, JSON, comments, embedded code and half-typed text |
+| `tests/unit/stored-data.test.ts` | 13 | Session-only storage, damaged storage, export and import validation |
 | `tests/unit/security-headers.test.ts` | 2 | Content Security Policy script hashes and fixed security headers |
 | `tests/api/graphql-proxy.test.ts` | 67 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, resource limits, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
 | `tests/api/proxy-handler.test.ts` | 24 | The real request handler and upstream client against local servers: origin checks, SSRF gaps, redirects, cut-off and trickling responses, decompression limits, logging |
@@ -583,7 +584,7 @@ All `target="_blank"` links include `rel="noopener noreferrer"` to prevent rever
 ### Client-side security
 
 - **Bearer tokens are stored in `localStorage`** — this is acceptable for a developer tool but means any JavaScript on the page can read them. Do not use this tool on shared or untrusted machines with production API tokens. See [How the bearer token is transmitted](#how-the-bearer-token-is-transmitted) above for the full security analysis.
-- **Session Only token storage** (Settings) keeps tokens in `sessionStorage`, stops saving query results, and redacts values named like credentials in saved queries, variables and history. In the default Persistent mode all of these are saved in `localStorage`.
+- **Session Only token storage** (Settings) keeps tokens in `sessionStorage`, stops saving query results, and redacts values named like credentials in saved queries, variables and history. In the default Persistent mode all of these are saved in `localStorage`. Redaction goes by name: it cannot recognize a credential stored under an ordinary name such as `id`.
 - **Imports are validated** — malformed data is refused, tokens in the file are ignored, and an import cannot turn Session Only off.
 - **No server-side storage** — the Netlify function is stateless. Tokens exist in function memory only for the duration of a request. Its logs record the target hostname, operation name, query length, status, duration and client IP, never tokens, queries or responses.
 - **No third parties** — icons and fonts are served by the app itself.
@@ -624,7 +625,8 @@ graphql-playground/
 │   │   └── settings.ts           # Pinia store: user preferences
 │   ├── utils/
 │   │   ├── storage.ts            # Safe localStorage writes with quota handling
-│   │   ├── storedData.ts         # Shape checks, secret redaction, export and import
+│   │   ├── storedData.ts         # Shape checks, export and import
+│   │   ├── redactSecrets.ts      # Removes named credentials from queries and variables
 │   │   └── exportFormats.ts      # CSV, Markdown, YAML and TypeScript conversion
 │   ├── types/
 │   │   └── index.ts              # TypeScript interfaces
@@ -673,7 +675,7 @@ graphql-playground/
 | [Pinia](https://pinia.vuejs.org) | 3.x | State management with localStorage persistence |
 | [splitpanes](https://antoniandre.github.io/splitpanes/) | 4.x | Resizable split pane layout |
 | [Nitro](https://nitro.build) | 2.14.x | Server engine (powers the proxy function) |
-| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (357 tests) |
+| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (367 tests) |
 | [ESLint](https://eslint.org) | 10.x | Linting via [@nuxt/eslint](https://eslint.nuxt.com/) with Prettier integration |
 | [Prettier](https://prettier.io) | 3.x | Code formatting (no semis, single quotes, 120 char width) |
 | [Netlify](https://www.netlify.com) | — | Hosting (static files + serverless functions) |

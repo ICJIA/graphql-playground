@@ -27,7 +27,7 @@ Red team / blue team security review. Findings, fixes and open risks are in the 
 
 ### Added
 - Brotli responses, public IPv6 endpoints, and use of the proxy from Netlify deploy previews
-- 95 tests (357 total); the proxy and export tests now run the real code instead of copies
+- 105 tests (367 total); the proxy and export tests now run the real code instead of copies
 
 ### Changed
 - Upstream failures say what went wrong (redirect, timeout, size, HTTP status) instead of "Failed to reach the GraphQL endpoint"
