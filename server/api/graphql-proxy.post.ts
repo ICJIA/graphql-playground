@@ -15,7 +15,6 @@ import { pinnedRequest, UpstreamError } from '../utils/pinned-request'
 import { getRequestOrigin, isAllowedOrigin, isPrivateIP, sanitizeHeaders, unbracketHost } from '../utils/proxy-security'
 
 const ALLOWED_ORIGINS: readonly string[] = playgroundConfig.proxy.allowedOrigins
-const ALLOWED_HEADERS: readonly string[] = playgroundConfig.proxy.allowedHeaders
 const BLOCKED_HOSTNAMES: readonly string[] = playgroundConfig.proxy.blockedHostnames
 const MAX_QUERY_LENGTH = playgroundConfig.proxy.maxQueryLength
 const REQUEST_TIMEOUT = playgroundConfig.proxy.requestTimeout
@@ -76,7 +75,6 @@ function extractOperationName(query: string): string {
 function logProxyRequest(entry: {
   status: 'ok' | 'blocked' | 'error'
   statusCode: number
-  endpoint?: string
   hostname?: string
   origin?: string
   reason?: string
@@ -146,7 +144,13 @@ export default defineEventHandler(async (event) => {
   const body = await readBody(event)
 
   // --- Validate endpoint ---
-  const { endpoint, query, variables, headers: customHeaders } = body && typeof body === 'object' ? body : {}
+  const {
+    endpoint,
+    query,
+    variables,
+    operationName,
+    headers: customHeaders
+  } = body && typeof body === 'object' ? body : {}
 
   if (!endpoint || typeof endpoint !== 'string') {
     logProxyRequest({
@@ -285,14 +289,18 @@ export default defineEventHandler(async (event) => {
   }
 
   // --- Build safe headers ---
-  const fetchHeaders = sanitizeHeaders(customHeaders, ALLOWED_HEADERS)
+  const fetchHeaders = sanitizeHeaders(customHeaders)
   const operation = extractOperationName(query)
 
   // --- Forward request (using pinned IP to prevent DNS rebinding) ---
   try {
     const result = await pinnedRequest(parsedUrl, resolvedIP, {
       headers: fetchHeaders,
-      body: JSON.stringify({ query, variables: variables || undefined }),
+      body: JSON.stringify({
+        query,
+        variables: variables || undefined,
+        operationName: typeof operationName === 'string' ? operationName : undefined
+      }),
       timeout: REQUEST_TIMEOUT,
       maxResponseSize: MAX_RESPONSE_SIZE
     })
@@ -307,7 +315,10 @@ export default defineEventHandler(async (event) => {
       ip: clientIP
     })
 
-    return result
+    // The API's own status and size, which the browser cannot see through the proxy
+    setResponseHeader(event, 'X-Upstream-Status', result.status)
+    setResponseHeader(event, 'X-Upstream-Bytes', result.bytes)
+    return result.json
   } catch (error: any) {
     const statusCode = error instanceof UpstreamError ? error.statusCode : 502
     logProxyRequest({

@@ -31,11 +31,6 @@ describe('playground.config', () => {
       expect(origins.every((o) => !o.includes('graphql-playground-updated'))).toBe(true)
     })
 
-    it('has required security headers in allowlist', () => {
-      expect(playgroundConfig.proxy.allowedHeaders).toContain('authorization')
-      expect(playgroundConfig.proxy.allowedHeaders).toContain('content-type')
-    })
-
     it('blocks localhost and private IPs', () => {
       expect(playgroundConfig.proxy.blockedHostnames).toContain('localhost')
       expect(playgroundConfig.proxy.blockedHostnames).toContain('127.0.0.1')

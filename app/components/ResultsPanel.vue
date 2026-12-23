@@ -3,6 +3,9 @@
   <div class="h-full flex flex-col overflow-hidden bg-gray-950">
     <!-- Toolbar when results exist -->
     <div v-if="activeTab?.results" class="flex items-center justify-end gap-1 px-2 py-1 border-b border-gray-800">
+      <p v-if="summary" role="status" class="mr-auto pl-2 text-xs font-mono" :class="summary.color">
+        {{ summary.text }}
+      </p>
       <UButton
         label="Copy"
         icon="i-lucide-clipboard-copy"
@@ -26,7 +29,7 @@
     </div>
 
     <!-- Results content -->
-    <div class="flex-1 overflow-auto p-4 font-mono text-sm" tabindex="0" aria-live="polite" aria-label="Query results">
+    <div class="flex-1 min-h-0">
       <div v-if="!activeTab?.results" class="h-full flex items-center justify-center text-gray-400">
         <div class="text-center">
           <UIcon name="i-lucide-play" class="text-4xl mb-2" />
@@ -34,7 +37,7 @@
           <p>get a response here</p>
         </div>
       </div>
-      <pre v-else class="text-gray-200 whitespace-pre-wrap">{{ activeTab.results }}</pre>
+      <ResultsViewer v-else :text="activeTab.results" />
     </div>
   </div>
 </template>
@@ -45,6 +48,25 @@ import { toCsv, toMarkdownTable, toTypeScript, toYaml } from '~/utils/exportForm
 const workspaceStore = useWorkspaceStore()
 const toast = useToast()
 const activeTab = computed(() => workspaceStore.activeTab)
+
+/** Status, time and size of the last response, such as `HTTP 200 · 142 ms · 3.1 KB`. */
+const summary = computed(() => {
+  const response = activeTab.value?.response
+  if (!response) return null
+  const { status, durationMs, bytes } = response
+  const time = durationMs < 1000 ? `${durationMs} ms` : `${(durationMs / 1000).toFixed(1)} s`
+  const kilobytes = bytes / 1024
+  const size =
+    bytes < 1024
+      ? `${bytes} B`
+      : kilobytes < 1024
+        ? `${kilobytes.toFixed(1)} KB`
+        : `${(kilobytes / 1024).toFixed(1)} MB`
+  return {
+    text: [status ? `HTTP ${status}` : 'No response', time, size].join(' · '),
+    color: status >= 200 && status < 300 ? 'text-green-400' : 'text-amber-400'
+  }
+})
 
 /**
  * Converts the active tab name into a filename-safe slug by replacing non-alphanumeric characters.

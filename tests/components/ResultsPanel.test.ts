@@ -15,6 +15,7 @@ describe('ResultsPanel', () => {
   const mountOptions = {
     global: {
       stubs: {
+        ResultsViewer: { template: '<pre>{{ text }}</pre>', props: ['text'] },
         UIcon: { template: '<span class="icon" />' },
         UButton: {
           template: '<button @click="$emit(\'click\')">{{ label }}</button>',
@@ -58,5 +59,12 @@ describe('ResultsPanel', () => {
     const wrapper = mount(ResultsPanel, mountOptions)
     expect(wrapper.text()).not.toContain('Download')
     expect(wrapper.text()).not.toContain('Copy')
+  })
+
+  it('shows the status, time and size of the response', () => {
+    mockActiveTab.value = { results: '{}', name: 'T', response: { status: 200, durationMs: 142, bytes: 3174 } }
+    expect(mount(ResultsPanel, mountOptions).find('[role=status]').text()).toBe('HTTP 200 · 142 ms · 3.1 KB')
+    mockActiveTab.value = { results: '{}', name: 'T', response: { status: 0, durationMs: 2500, bytes: 12 } }
+    expect(mount(ResultsPanel, mountOptions).find('[role=status]').text()).toBe('No response · 2.5 s · 12 B')
   })
 })

@@ -2,7 +2,7 @@
 
 # ICJIA GraphQL Playground
 
-A modern, configurable GraphQL playground built with Nuxt 4, Nuxt UI 4, and CodeMirror 6. Works with **any public GraphQL endpoint** and supports **bearer token authentication** for secured APIs. Solves the CORS problem with a built-in serverless proxy.
+A modern, configurable GraphQL playground built with Nuxt 4, Nuxt UI 4, and CodeMirror 6. Works with **any public GraphQL endpoint** and supports **bearer tokens and custom headers** for secured APIs. Solves the CORS problem with a built-in serverless proxy.
 
 **Live:** [https://playground.icjia.app](https://playground.icjia.app) | [Changelog](CHANGELOG.md) | [Security review, December 23, 2026](#red-team--blue-team-review-december-23-2026)
 
@@ -62,7 +62,7 @@ The server returns exactly that shape — nothing more, nothing less.
 
 ## What is this?
 
-A standalone, self-hosted GraphQL playground. Point it at **any public GraphQL endpoint**, run queries, browse the schema, and save your work — all from a modern, dark-themed interface. For authenticated APIs, add a bearer token per endpoint and the playground sends it with every request.
+A standalone, self-hosted GraphQL playground. Point it at **any public GraphQL endpoint**, run queries, browse the schema, and save your work — all from a modern, dark-themed interface. For authenticated APIs, add a bearer token or custom headers per endpoint and the playground sends them with every request.
 
 ### Why use this instead of the default playground?
 
@@ -71,7 +71,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 **Advantages of this playground:**
 
 - **Works with any GraphQL endpoint** — Connect to any public GraphQL API. No configuration on the target server required. The built-in CORS proxy handles everything.
-- **Bearer token authentication** — Each endpoint has a dedicated token input. Add your API key or JWT and it's sent as `Authorization: Bearer <token>` with every request. Tokens are saved per-endpoint so you can switch between public and authenticated APIs seamlessly.
+- **Bearer tokens and custom headers** — Each endpoint has a token input, sent as `Authorization: Bearer <token>`, and a list of custom headers such as `X-API-Key`. Both are saved per-endpoint so you can switch between public and authenticated APIs seamlessly.
 - **Multi-endpoint** — Switch between production, staging, and local APIs from one tool. Each endpoint remembers its own tabs, queries, variables, and bearer token.
 - **Persistent workspaces** — Close the browser, come back tomorrow, and everything is exactly where you left it. Queries, results, tokens — all saved automatically.
 - **Schema-aware autocomplete** — Press `Ctrl+Space` to get context-aware field suggestions powered by the introspected schema. Works across all your saved endpoints.
@@ -98,7 +98,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Schema documentation | Basic sidebar | Searchable sidebar with type navigation and SDL view |
 | Schema/docs export | No | Yes — download SDL or structured JSON (for LLMs) |
 | Large schema handling | Slows down or crashes | Warns at 500+ types, lazy rendering |
-| Bearer token management | Shared JSON header panel | Dedicated token input, saved per-endpoint |
+| Credentials | Shared JSON header panel | Token input and custom headers, saved per-endpoint |
 | CORS handling | Requires backend config | Built-in serverless proxy, works with any endpoint |
 | State persistence | Session only | Full localStorage persistence across browser sessions |
 | Download results | No | Yes — JSON, CSV, Markdown, YAML, TypeScript |
@@ -106,7 +106,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Quick-start guide | No | Yes — example endpoints and keyboard shortcuts on launch, re-openable via status bar |
 | Modern UI framework | Custom CSS | Nuxt UI 4 component library |
 | Theme | Legacy dark theme | Modern dark theme with Tailwind CSS v4 |
-| Test suite | None | 374 tests (unit, component, API) via Vitest |
+| Test suite | None | 385 tests (unit, component, API) via Vitest |
 
 ---
 
@@ -115,7 +115,8 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 **Connectivity**
 - **Any GraphQL endpoint** — enter any public GraphQL endpoint URL. No allowlists, no restrictions. If it speaks GraphQL, this playground connects to it.
 - **Bearer token authentication** — dedicated token input per endpoint, sent as `Authorization: Bearer <token>`. Tokens are saved per-endpoint so you can switch between public and authenticated APIs without re-entering credentials.
-- **Saved endpoints** — previously used endpoints appear in a dropdown for instant switching
+- **Custom headers** — send API keys and other headers with every request to an endpoint. See [Proxy hardening](#proxy-hardening) for the names that are refused.
+- **Saved endpoints** — previously used endpoints appear in a dropdown for instant switching, and can be renamed or deleted
 - **CORS proxy** — all requests go through a serverless function, so any endpoint works regardless of CORS headers
 
 **Editor**
@@ -126,9 +127,12 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 - **Prettify** — auto-format your query with one click
 - **Copy query** — copy the current query to clipboard with visual feedback
 - **Query variables** — JSON variables panel below the editor
+- **Operation picker** — when a tab holds several named operations, choose which one runs
+- **Cancel** — the Execute button stops a running request (the API may still finish work it has started)
 
 **Results & Export**
-- **Pretty-printed results** — formatted JSON output in the results panel
+- **Highlighted results** — formatted, colored JSON with folding and search (`Ctrl+F` / `Cmd+F`)
+- **Status, time and size** — the API's HTTP status, the round-trip time and the response size
 - **Copy results** — copy JSON results to clipboard with one click
 - **Multi-format download** — export query results in five formats:
   - **JSON** — raw API response, ideal for programmatic use
@@ -139,7 +143,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 - **Copy CURL** — generate a ready-to-paste `curl` command for the current query
 
 **Schema**
-- **Schema introspection** — automatic schema fetching when you connect to an endpoint
+- **Schema introspection** — automatic schema fetching when you connect to an endpoint, and a refresh button for when the API changes
 - **Schema documentation sidebar** — searchable, collapsible view of Queries, Mutations, and Types
 - **Schema SDL view** — raw Schema Definition Language for reference
 - **Schema & docs download** — export schema as SDL (`.graphql`) or structured JSON for LLM consumption
@@ -254,7 +258,7 @@ The build outputs to `.output/` and includes both the static SPA and the Netlify
 
 ### Run tests
 
-The project includes 374 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
+The project includes 385 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
 
 ```bash
 # Run all tests
@@ -266,9 +270,10 @@ yarn test:watch
 
 | Suite | Tests | What it covers |
 |-------|-------|----------------|
-| `tests/unit/playground-config.test.ts` | 17 | Config structure, URLs, security settings, storage keys, defaults, example queries |
+| `tests/unit/playground-config.test.ts` | 16 | Config structure, URLs, security settings, storage keys, defaults, example queries |
 | `tests/unit/stores.test.ts` | 53 | Real Pinia store instances — endpoints (add, remove, sort, persist, bearer tokens), workspaces (tabs, auto-naming, close protection, getters), settings (update, reset, defaults) |
-| `tests/unit/useGraphQL.test.ts` | 19 | Query execution, result storage, variable parsing (valid/invalid JSON), bearer token headers, error handling, history recording, isExecuting lifecycle |
+| `tests/unit/useGraphQL.test.ts` | 22 | Query execution, cancelling, operation choice, response details, result storage, variable parsing (valid/invalid JSON), bearer token headers, error handling, history recording, isExecuting lifecycle |
+| `tests/unit/custom-headers.test.ts` | 9 | Which headers are forwarded, where their values are stored, export and import, renaming endpoints, operation names |
 | `tests/unit/useSchema.test.ts` | 20 | Schema introspection, SDL generation, type counting, computed types, abort handling, exponential backoff retry, endpoint change guards, toast notifications |
 | `tests/unit/storage-safety.test.ts` | 6 | localStorage quota handling (safePersist), cross-tab synchronization (syncFromStorage for endpoints, workspaces, settings) |
 | `tests/unit/useHistory.test.ts` | 7 | History CRUD, entry limits, localStorage sync, clear |
@@ -276,11 +281,11 @@ yarn test:watch
 | `tests/unit/redact-secrets.test.ts` | 35 | Credential redaction in GraphQL, JSON, comments, embedded code and half-typed text |
 | `tests/unit/stored-data.test.ts` | 15 | Session-only storage, clean-up of older data, several browser tabs, damaged storage, export and import validation |
 | `tests/unit/security-headers.test.ts` | 2 | Content Security Policy script hashes and fixed security headers |
-| `tests/api/graphql-proxy.test.ts` | 67 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, resource limits, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
+| `tests/api/graphql-proxy.test.ts` | 66 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, resource limits, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
 | `tests/api/proxy-handler.test.ts` | 24 | The real request handler and upstream client against local servers: origin checks, SSRF gaps, redirects, cut-off and trickling responses, decompression limits, logging |
 | `tests/components/WelcomeGuide.test.ts` | 9 | Rendering, example endpoints, manual endpoint option, emit events, content, modal prop styling |
 | `tests/unit/seo.test.ts` | 34 | SEO asset validation (OG image PNG integrity, file sizes), meta tag coverage (OG, Twitter Card, theme-color, author, keywords), link tags (canonical, favicon), @nuxtjs/seo module config (sitemap, robots, ogImage/schemaOrg disabled), HTML attributes |
-| `tests/components/ResultsPanel.test.ts` | 4 | Placeholder state, results display, button visibility |
+| `tests/components/ResultsPanel.test.ts` | 5 | Placeholder state, results display, response details, button visibility |
 
 ---
 
@@ -297,7 +302,7 @@ All build-time constants are centralized in **`playground.config.ts`** (project 
 
 **Internal / do not change (bottom of file)** — security and infrastructure settings:
 
-- Proxy hardening (allowed headers, blocked hostnames, SSRF protection)
+- Proxy hardening (blocked hostnames, SSRF protection)
 - Schema introspection thresholds
 - Query history limits
 - localStorage key names (changing these orphans existing user data)
@@ -398,9 +403,9 @@ The browser never talks directly to the target GraphQL API. All requests are rou
 
 ### Everything is local
 
-**No data is stored on any server.** All queries, results, variables, bearer tokens, endpoints, history, and settings live exclusively in your browser's `localStorage`. The Netlify serverless function is completely stateless — it receives a request, forwards it, returns the response, and retains nothing. There is no database, no user accounts, no analytics, no telemetry.
+**No data is stored on any server.** All queries, results, variables, bearer tokens, custom headers, endpoints, history, and settings live exclusively in your browser's `localStorage`. The Netlify serverless function is completely stateless — it receives a request, forwards it, returns the response, and retains nothing. There is no database, no user accounts, no analytics, no telemetry.
 
-The only time data leaves your browser is when you explicitly execute a query. At that point, the query text, variables, and any bearer token you've configured are sent through the proxy to the target API. The results come back and are stored locally in your browser. If you close the tab, everything is still there when you return — because it's all in `localStorage`, not on a server.
+The only time data leaves your browser is when you explicitly execute a query. At that point, the query text, variables, and any bearer token or custom headers you've configured are sent through the proxy to the target API. The results come back and are stored locally in your browser. If you close the tab, everything is still there when you return — because it's all in `localStorage`, not on a server.
 
 ### Why a proxy?
 
@@ -428,7 +433,7 @@ This project uses a single serverless function: **`/api/graphql-proxy`** (source
 
 ### How the bearer token is transmitted
 
-When you add a bearer token for an endpoint, it's stored in `localStorage` alongside the endpoint URL. When you execute a query, the token travels over **two HTTPS-encrypted hops**:
+Custom headers are stored and sent the same way as the token. When you add a bearer token for an endpoint, it's stored in `localStorage` alongside the endpoint URL. When you execute a query, the token travels over **two HTTPS-encrypted hops**:
 
 ```
 Step 1: Browser → Netlify proxy (HTTPS)
@@ -459,7 +464,7 @@ All user data is stored in the browser's `localStorage`. Nothing is sent to any 
 
 | Storage Key | Contents |
 |-------------|----------|
-| `gql-playground-endpoints` | Array of saved endpoints (URL, label, last used, bearer token) |
+| `gql-playground-endpoints` | Array of saved endpoints (URL, label, last used, bearer token, custom headers) |
 | `gql-playground-active-endpoint` | Currently selected endpoint URL |
 | `gql-playground-workspaces` | Per-endpoint tabs with query content, variables, and results |
 | `gql-playground-history` | Query execution history (last 50 entries total across all endpoints) |
@@ -518,14 +523,14 @@ The serverless proxy at `/api/graphql-proxy` includes multiple security measures
 | **SSRF protection** | Only public unicast addresses are allowed. Every IPv4 range in the IANA special-purpose registry is blocked (loopback, private, link-local and cloud metadata, carrier-grade NAT, multicast, reserved), as is every IPv6 address outside `2000::/3` and those that embed an IPv4 address (IPv4-mapped, NAT64, 6to4). A hostname is refused if *any* address it resolves to is blocked. |
 | **DNS-pinned requests** | The proxy resolves the hostname via DNS, validates the resolved IP against all private/reserved ranges, then connects directly to that resolved IP for the actual request. This eliminates DNS rebinding (TOCTOU) attacks where a second DNS lookup could return a different IP. TLS certificates still validate correctly via SNI (`servername`). |
 | **Redirect blocking** | The proxy does not follow HTTP redirects (native `http`/`https` modules don't follow redirects by default). This prevents attackers from using a public domain that 302-redirects to internal services (e.g., cloud metadata endpoints). |
-| **Header allowlist** | Only safe headers are forwarded: `Authorization`, `Content-Type`, `Accept`, `X-API-Key`, `X-Request-ID`. All other headers are silently dropped. Header values containing CRLF or null bytes are rejected to prevent header injection. |
-| **Shell-safe CURL export** | The "Copy CURL" feature escapes all user-controlled values (URL, bearer token, query body) to prevent shell injection when the command is pasted into a terminal. |
+| **Header rules** | Since 1.4.0, custom headers are forwarded unless their name is reserved: `Host`, cookies, connection and content headers, `Origin`, `Referer`, method overrides, and headers that claim a client address or belong to a proxy (`X-Forwarded-*`, `X-Real-IP`, `Proxy-*`, `Sec-*`, `CF-*`). At most 20 custom headers of up to 8 KB each are sent, and values holding line breaks or control characters are dropped. The rules are in `shared/utils/headers.ts`. |
+| **Shell-safe CURL export** | The "Copy CURL" feature escapes all user-controlled values (URL, headers, query body) to prevent shell injection when the command is pasted into a terminal. |
 | **Query size limit** | Queries exceeding 100KB are rejected with a `413` response. |
 | **Request deadline** | The whole upstream exchange must finish within 30 seconds, however slowly the data arrives. |
 | **Response size limit** | Responses over 5 MB after decompression are rejected with a `413` (Netlify's own limit is 6 MB). |
 | **POST only** | The proxy only accepts POST requests (enforced by Nitro's `.post.ts` file naming). |
 | **Security headers** | The HTML, the proxy and static files all carry security headers, and the HTML has a hash-based CSP. See [HTTP security headers](#http-security-headers) below. |
-| **Clean exports** | Settings > Export Data leaves out bearer tokens and query results, and redacts values named like credentials (`password`, `token`, `apiKey`, `jwt`…) in queries, variables and history. |
+| **Clean exports** | Settings > Export Data leaves out bearer tokens, custom header values and query results, and redacts values named like credentials (`password`, `token`, `apiKey`, `jwt`…) in queries, variables and history. |
 
 All security constants are defined in `playground.config.ts` (project root) and imported by the proxy at build time.
 
@@ -583,9 +588,9 @@ All `target="_blank"` links include `rel="noopener noreferrer"` to prevent rever
 
 ### Client-side security
 
-- **Bearer tokens are stored in `localStorage`** — this is acceptable for a developer tool but means any JavaScript on the page can read them. Do not use this tool on shared or untrusted machines with production API tokens. See [How the bearer token is transmitted](#how-the-bearer-token-is-transmitted) above for the full security analysis.
-- **Session Only token storage** (Settings) keeps tokens in `sessionStorage`, stops saving query results, and redacts values named like credentials in saved queries, variables and history. In the default Persistent mode all of these are saved in `localStorage`. Redaction goes by name: it cannot recognize a credential stored under an ordinary name such as `id`.
-- **Imports are validated** — malformed data is refused, tokens in the file are ignored, and an import cannot turn Session Only off.
+- **Bearer tokens and custom headers are stored in `localStorage`** — this is acceptable for a developer tool but means any JavaScript on the page can read them. Do not use this tool on shared or untrusted machines with production API tokens. See [How the bearer token is transmitted](#how-the-bearer-token-is-transmitted) above for the full security analysis.
+- **Session Only token storage** (Settings) keeps tokens and header values in `sessionStorage`, stops saving query results, and redacts values named like credentials in saved queries, variables and history. In the default Persistent mode all of these are saved in `localStorage`. Redaction goes by name: it cannot recognize a credential stored under an ordinary name such as `id`.
+- **Imports are validated** — malformed data is refused, tokens and header values in the file are ignored, and an import cannot turn Session Only off.
 - **No server-side storage** — the Netlify function is stateless. Tokens exist in function memory only for the duration of a request. Its logs record the target hostname, operation name, query length, status, duration and client IP, never tokens, queries or responses.
 - **No third parties** — icons and fonts are served by the app itself.
 
@@ -605,9 +610,10 @@ graphql-playground/
 │   │   ├── WelcomeGuide.vue     # Quick-start guide shown when no endpoint is connected
 │   │   ├── TabBar.vue            # Per-endpoint query tabs
 │   │   ├── QueryEditor.vue       # CodeMirror 6 GraphQL editor with autocomplete
-│   │   ├── ResultsPanel.vue      # JSON results with copy and download buttons
+│   │   ├── ResultsPanel.vue      # Response status, copy and download buttons
+│   │   ├── ResultsViewer.vue     # Highlighted read-only JSON
 │   │   ├── BottomPanels.vue      # Variables + HTTP Headers panels
-│   │   ├── ToolbarActions.vue    # History, Copy CURL buttons
+│   │   ├── ToolbarActions.vue    # Refresh schema, History, Copy CURL buttons
 │   │   ├── HistoryModal.vue      # Query history browser
 │   │   ├── SettingsModal.vue     # App settings (font size, data management)
 │   │   ├── SchemaSidebar.vue     # Schema documentation slide-out panel
@@ -626,6 +632,8 @@ graphql-playground/
 │   ├── utils/
 │   │   ├── storage.ts            # Safe localStorage writes with quota handling
 │   │   ├── storedData.ts         # Shape checks, export and import
+│   │   ├── requestHeaders.ts     # Token and custom headers for a request
+│   │   ├── operations.ts         # Operation names in a query
 │   │   ├── redactSecrets.ts      # Removes named credentials from queries and variables
 │   │   └── exportFormats.ts      # CSV, Markdown, YAML and TypeScript conversion
 │   ├── types/
@@ -633,6 +641,7 @@ graphql-playground/
 │   ├── pages/
 │   │   └── index.vue             # Single page entry point
 │   └── app.vue                   # Root app component with UApp wrapper
+├── shared/utils/headers.ts       # Header rules used by the app and the proxy
 ├── server/
 │   ├── api/
 │   │   └── graphql-proxy.post.ts # Serverless CORS proxy with security hardening
@@ -675,7 +684,7 @@ graphql-playground/
 | [Pinia](https://pinia.vuejs.org) | 3.x | State management with localStorage persistence |
 | [splitpanes](https://antoniandre.github.io/splitpanes/) | 4.x | Resizable split pane layout |
 | [Nitro](https://nitro.build) | 2.14.x | Server engine (powers the proxy function) |
-| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (374 tests) |
+| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (385 tests) |
 | [ESLint](https://eslint.org) | 10.x | Linting via [@nuxt/eslint](https://eslint.nuxt.com/) with Prettier integration |
 | [Prettier](https://prettier.io) | 3.x | Code formatting (no semis, single quotes, 120 char width) |
 | [Netlify](https://www.netlify.com) | — | Hosting (static files + serverless functions) |
@@ -686,7 +695,7 @@ graphql-playground/
 
 | Shortcut | Action |
 |----------|--------|
-| `Ctrl+Enter` / `Cmd+Enter` | Execute the current query |
+| `Ctrl+Enter` / `Cmd+Enter` | Execute the current query (from the query or variables editor) |
 | `Ctrl+Space` | Open autocomplete suggestions |
 | `Double-click tab name` | Rename a query tab |
 

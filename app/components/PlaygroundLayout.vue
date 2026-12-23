@@ -31,7 +31,16 @@
         <Splitpanes class="default-theme h-full">
           <Pane :size="50" :min-size="25">
             <div class="h-full flex flex-col bg-gray-900 relative">
-              <div class="absolute top-1 right-2 z-10 flex gap-1">
+              <div class="flex items-center justify-end gap-1 px-2 py-1 border-b border-gray-800">
+                <USelect
+                  v-if="operationNames.length > 1"
+                  :model-value="selectedOperation"
+                  :items="operationNames"
+                  size="xs"
+                  class="mr-auto min-w-0 max-w-56"
+                  aria-label="Operation to run"
+                  @update:model-value="selectOperation"
+                />
                 <UButton
                   label="CLEAR"
                   variant="ghost"
@@ -61,7 +70,7 @@
               <div class="flex-1 overflow-hidden">
                 <QueryEditor @execute="executeQuery" />
               </div>
-              <BottomPanels />
+              <BottomPanels @execute="executeQuery" />
             </div>
           </Pane>
 
@@ -81,12 +90,14 @@
             <button
               class="relative flex items-center justify-center w-14 h-14 rounded-full bg-[#00DC82] hover:bg-[#33E8A0] text-gray-950 shadow-lg ring-2 ring-[#00DC82]/60 transition-colors cursor-pointer"
               :class="{ 'animate-breathe': !isExecuting }"
-              aria-label="Execute query"
-              :disabled="isExecuting"
-              @click="executeQuery"
+              :aria-label="isExecuting ? 'Cancel request' : 'Execute query'"
+              @click="isExecuting ? cancelQuery() : executeQuery()"
             >
               <UIcon v-if="!isExecuting" name="i-lucide-play" class="text-2xl" />
-              <UIcon v-else name="i-lucide-loader-2" class="text-2xl animate-spin" />
+              <template v-else>
+                <UIcon name="i-lucide-loader-2" class="absolute text-5xl animate-spin" />
+                <UIcon name="i-lucide-square" class="text-base" />
+              </template>
             </button>
           </div>
         </div>
@@ -130,12 +141,13 @@
 <script setup lang="ts">
 import { Splitpanes, Pane } from 'splitpanes'
 import { parse, print } from 'graphql'
+import { getOperationNames, pickOperation } from '~/utils/operations'
 import { playgroundConfig as config } from '~~/playground.config'
 import 'splitpanes/dist/splitpanes.css'
 
 const endpointsStore = useEndpointsStore()
 const workspaceStore = useWorkspaceStore()
-const { isExecuting, executeQuery } = useGraphQL()
+const { isExecuting, executeQuery, cancelQuery } = useGraphQL()
 const toast = useToast()
 
 const settingsOpen = ref(false)
@@ -187,6 +199,18 @@ async function onQuickConnect(url: string, exampleQuery?: string) {
       workspaceStore.updateTab(url, tab.id, { query: exampleQuery, results: '' })
     }
   }
+}
+
+const operationNames = computed(() => getOperationNames(workspaceStore.activeTab?.query ?? ''))
+const selectedOperation = computed(() => {
+  const tab = workspaceStore.activeTab
+  return tab ? pickOperation(tab.query, tab.operationName) : undefined
+})
+
+/** Chooses which operation runs in a tab that holds several. */
+function selectOperation(operationName: string) {
+  const tab = workspaceStore.activeTab
+  if (tab) workspaceStore.updateTab(endpointsStore.activeEndpoint, tab.id, { operationName })
 }
 
 /** Clears the active tab's query and results. */

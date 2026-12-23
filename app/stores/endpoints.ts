@@ -1,19 +1,20 @@
 import { defineStore } from 'pinia'
-import type { SavedEndpoint } from '~/types'
+import type { RequestHeader, SavedEndpoint } from '~/types'
 import { playgroundConfig } from '~~/playground.config'
 import { getTokenStorageMode } from '~/utils/storage'
-import { normalizeEndpoints } from '~/utils/storedData'
+import { blankHeaders, normalizeEndpoints, normalizeHeaders } from '~/utils/storedData'
 
 const STORAGE_KEY_ENDPOINTS = playgroundConfig.storageKeys.endpoints
 const STORAGE_KEY_ACTIVE = playgroundConfig.storageKeys.activeEndpoint
 const STORAGE_KEY_SESSION_TOKENS = playgroundConfig.sessionStorageKeys.tokens
+const STORAGE_KEY_SESSION_HEADERS = playgroundConfig.sessionStorageKeys.headers
 
-/** Loads session-stored bearer tokens (URL → token map). */
-function loadSessionTokens(): Record<string, string> {
+/** Loads a map of endpoint URL to secret from sessionStorage. */
+function loadSessionMap<T>(key: string): Record<string, T> {
   if (import.meta.server) return {}
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY_SESSION_TOKENS)
-    return raw ? JSON.parse(raw) : {}
+    const raw = sessionStorage.getItem(key)
+    return (raw && JSON.parse(raw)) || {}
   } catch {
     return {}
   }
@@ -28,10 +29,12 @@ function loadEndpoints(): SavedEndpoint[] {
     const endpoints = normalizeEndpoints(JSON.parse(raw))
     // If using session storage for tokens, overlay session tokens onto endpoints
     if (getTokenStorageMode() === 'session') {
-      const sessionTokens = loadSessionTokens()
+      const sessionTokens = loadSessionMap<string>(STORAGE_KEY_SESSION_TOKENS)
+      const sessionHeaders = loadSessionMap<unknown>(STORAGE_KEY_SESSION_HEADERS)
       return endpoints.map((ep) => ({
         ...ep,
-        bearerToken: sessionTokens[ep.url] || ''
+        bearerToken: sessionTokens[ep.url] || '',
+        ...(sessionHeaders[ep.url] ? { headers: normalizeHeaders(sessionHeaders[ep.url]) } : {})
       }))
     }
     return endpoints
@@ -106,6 +109,24 @@ export const useEndpointsStore = defineStore('endpoints', {
       }
     },
 
+    /** Replaces the custom headers of the endpoint matching the given URL. */
+    setHeaders(url: string, headers: RequestHeader[]) {
+      const endpoint = this.endpoints.find((e) => e.url === url)
+      if (endpoint) {
+        endpoint.headers = headers
+        this.persist()
+      }
+    },
+
+    /** Names the endpoint matching the given URL; an empty name restores the URL. */
+    renameEndpoint(url: string, label: string) {
+      const endpoint = this.endpoints.find((e) => e.url === url)
+      if (endpoint) {
+        endpoint.label = label.trim() || url
+        this.persist()
+      }
+    },
+
     /** Removes the endpoint matching the given URL and selects the first remaining endpoint if the removed one was active. */
     removeEndpoint(url: string) {
       this.endpoints = this.endpoints.filter((e) => e.url !== url)
@@ -118,18 +139,22 @@ export const useEndpointsStore = defineStore('endpoints', {
     /** Persists the current endpoints list and active endpoint URL to localStorage. */
     persist() {
       if (getTokenStorageMode() === 'session') {
-        // Store tokens in sessionStorage, strip them from localStorage
+        // Store tokens and header values in sessionStorage, strip them from localStorage
         const sessionTokens: Record<string, string> = {}
+        const sessionHeaders: Record<string, RequestHeader[]> = {}
         const stripped = this.endpoints.map((ep) => {
           if (ep.bearerToken) sessionTokens[ep.url] = ep.bearerToken
-          return { ...ep, bearerToken: '' }
+          if (ep.headers) sessionHeaders[ep.url] = ep.headers
+          return { ...ep, bearerToken: '', ...blankHeaders(ep.headers) }
         })
         safePersist(STORAGE_KEY_ENDPOINTS, JSON.stringify(stripped))
         sessionStorage.setItem(STORAGE_KEY_SESSION_TOKENS, JSON.stringify(sessionTokens))
+        sessionStorage.setItem(STORAGE_KEY_SESSION_HEADERS, JSON.stringify(sessionHeaders))
       } else {
         safePersist(STORAGE_KEY_ENDPOINTS, JSON.stringify(this.endpoints))
-        // Clean up any stale session tokens
+        // Clean up any stale session secrets
         sessionStorage.removeItem(STORAGE_KEY_SESSION_TOKENS)
+        sessionStorage.removeItem(STORAGE_KEY_SESSION_HEADERS)
       }
       safePersist(STORAGE_KEY_ACTIVE, this.activeEndpoint)
     },

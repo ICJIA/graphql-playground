@@ -37,7 +37,7 @@ export const playgroundConfig = {
       'A modern, self-hosted GraphQL IDE with schema-aware autocomplete, multi-endpoint workspaces, bearer token auth, and a built-in CORS proxy.',
 
     /** Semver version string. Bump when you release changes. */
-    version: '1.3.0',
+    version: '1.4.0',
 
     /** Public GitHub repository URL (shown in settings). */
     repository: 'https://github.com/ICJIA/graphql-playground',
@@ -113,14 +113,6 @@ export const playgroundConfig = {
     //  implications. Incorrect values can expose the proxy to SSRF,
     //  header injection, or abuse.
     // ═════════════════════════════════════════════════════════════════
-
-    /**
-     * HTTP headers the proxy will forward to the target API.
-     * All other headers from the client are silently dropped.
-     *
-     * @internal Changing this list can expose sensitive headers.
-     */
-    allowedHeaders: ['authorization', 'content-type', 'accept', 'x-api-key', 'x-request-id'],
 
     /**
      * Hostnames blocked by the SSRF filter. Requests to these hosts
@@ -217,7 +209,8 @@ export const playgroundConfig = {
    * @internal
    */
   sessionStorageKeys: {
-    tokens: 'gql-playground-session-tokens'
+    tokens: 'gql-playground-session-tokens',
+    headers: 'gql-playground-session-headers'
   }
 } as const
 

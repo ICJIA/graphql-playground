@@ -72,17 +72,15 @@ describe('pinnedRequest', () => {
 
   it('returns JSON, whether plain, gzip or brotli', async () => {
     const json = '{"data":{"ok":true}}'
-    expect(await ask((_, res) => res.end(json))).toEqual({ data: { ok: true } })
+    expect(await ask((_, res) => res.end(json))).toEqual({ status: 200, bytes: 20, json: { data: { ok: true } } })
     server!.close()
-    expect(await ask((_, res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync(json)))).toEqual({
-      data: { ok: true }
-    })
+    expect(await ask((_, res) => res.writeHead(200, { 'content-encoding': 'gzip' }).end(gzipSync(json)))).toMatchObject(
+      { bytes: 20, json: { data: { ok: true } } }
+    )
     server!.close()
     expect(
       await ask((_, res) => res.writeHead(200, { 'content-encoding': 'br' }).end(brotliCompressSync(json)))
-    ).toEqual({
-      data: { ok: true }
-    })
+    ).toMatchObject({ bytes: 20, json: { data: { ok: true } } })
   })
 
   it('rejects when a compressed response is cut off', async () => {
