@@ -351,4 +351,16 @@ describe('useGraphQL', () => {
     expect(mockUpdateTab).not.toHaveBeenCalled()
     expect(mockAddEntry).not.toHaveBeenCalled()
   })
+
+  it('does not send a mutation, and says why', async () => {
+    vi.stubGlobal('useWorkspaceStore', () => ({
+      activeTab: { ...defaultTab, query: 'mutation { deleteUser(id: 1) { id } }' },
+      updateTab: mockUpdateTab
+    }))
+    const add = vi.fn()
+    vi.stubGlobal('useToast', () => ({ add }))
+    await useGraphQL().executeQuery()
+    expect(globalThis.$fetch).not.toHaveBeenCalled()
+    expect(add).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining('read-only') }))
+  })
 })

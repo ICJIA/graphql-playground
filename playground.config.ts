@@ -37,7 +37,7 @@ export const playgroundConfig = {
       'A modern, self-hosted GraphQL IDE with schema-aware autocomplete, multi-endpoint workspaces, bearer token auth, and a built-in CORS proxy.',
 
     /** Semver version string. Bump when you release changes. */
-    version: '1.5.1',
+    version: '2.0.0',
 
     /** Public GitHub repository URL (shown in settings). */
     repository: 'https://github.com/ICJIA/graphql-playground',

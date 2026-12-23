@@ -167,6 +167,16 @@ describe('handler', () => {
     await expect(handler(event)).rejects.toMatchObject({ statusCode: 403 })
   })
 
+  it('refuses mutations and subscriptions, even next to a selected query', async () => {
+    lookup.mockResolvedValue([{ address: '8.8.8.8' }])
+    const send = (query: string, operationName?: string) =>
+      handler({ headers: origin, body: { endpoint: 'https://api.example/graphql', query, operationName } })
+    await expect(send('mutation { a }')).rejects.toMatchObject({ statusCode: 403 })
+    await expect(send('query A { a } mutation B { b }', 'A')).rejects.toMatchObject({ statusCode: 403 })
+    await expect(send('subscription { a }')).rejects.toMatchObject({ statusCode: 403 })
+    await expect(send('mutation { a')).rejects.toMatchObject({ statusCode: 400 })
+  })
+
   it('never logs a rejected URL, which may hold a pasted secret', async () => {
     await expect(handler({ headers: origin, body: { endpoint: 'sk-secret-value', query } })).rejects.toMatchObject({
       statusCode: 400

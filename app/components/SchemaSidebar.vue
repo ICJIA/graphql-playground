@@ -102,7 +102,7 @@
         <!-- Mutations section -->
         <SchemaSection
           v-if="schemaState.mutationType.value"
-          title="Mutations"
+          title="Mutations (cannot be run here)"
           :type="schemaState.mutationType.value"
           :search="search"
           @navigate="navigateTo"

@@ -3,7 +3,7 @@
  *
  * Forwards GraphQL requests from the browser to external endpoints,
  * bypassing CORS restrictions. Includes security hardening to prevent
- * SSRF, header injection, and abuse.
+ * SSRF, header injection, and abuse. Read-only: it refuses mutations.
  *
  * Other websites cannot use it through a visitor's browser (origin check).
  * That check is not authentication: a script can send any Origin header.
@@ -11,6 +11,7 @@
 
 import { lookup } from 'node:dns/promises'
 import { playgroundConfig } from '../../playground.config'
+import { findQueryProblem } from '../../shared/utils/readOnly'
 import { pinnedRequest, UpstreamError } from '../utils/pinned-request'
 import { getRequestOrigin, isAllowedOrigin, isPrivateIP, sanitizeHeaders, unbracketHost } from '../utils/proxy-security'
 
@@ -270,6 +271,25 @@ export default defineEventHandler(async (event) => {
     throw createError({
       statusCode: 413,
       statusMessage: `Query exceeds maximum length of ${MAX_QUERY_LENGTH} characters`
+    })
+  }
+
+  // Read-only: refuse mutations here, whatever the page or the API allows
+  const problem = findQueryProblem(query)
+  if (problem) {
+    const statusCode = problem.reason === 'syntax' ? 400 : 403
+    logProxyRequest({
+      status: 'blocked',
+      statusCode,
+      reason: `query_${problem.reason}`,
+      hostname: parsedUrl.hostname,
+      queryLength: query.length,
+      ip: clientIP
+    })
+    throw createError({
+      statusCode,
+      // A syntax message can quote the query, and a status line cannot hold every character
+      statusMessage: problem.reason === 'syntax' ? 'The query has a syntax error' : problem.message
     })
   }
 
