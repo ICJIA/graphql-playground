@@ -89,6 +89,7 @@ export async function pinnedRequest(url: URL, resolvedIP: string, options: Pinne
       }
       chunks.push(chunk)
     }
+    signal.throwIfAborted()
 
     try {
       // GraphQL servers often send errors with a 4xx/5xx status; pass their JSON through

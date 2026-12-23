@@ -172,6 +172,11 @@ const clearConfirmText = ref('')
 function toggleTokenStorage() {
   const next = settingsStore.settings.tokenStorage === 'session' ? 'local' : 'session'
   settingsStore.updateSettings({ tokenStorage: next })
+  if (getTokenStorageMode() !== next) {
+    // Storage is full. Drop the saved workspaces, which are rewritten below, to make room.
+    localStorage.removeItem(config.storageKeys.workspaces)
+    settingsStore.persist()
+  }
   // Re-persist endpoints with the new storage mode
   useEndpointsStore().persist()
   // Queries, variables, results and history can hold credentials too

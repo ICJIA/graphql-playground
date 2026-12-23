@@ -123,6 +123,34 @@ export function redactHistory(history: HistoryEntry[]): HistoryEntry[] {
   }))
 }
 
+/**
+ * Rejoins a redacted snapshot, saved by another browser tab, with what this tab
+ * holds in memory, so its results and credentials stay until it is closed.
+ */
+export function restoreWorkspaces(snapshot: WorkspaceMap, live: WorkspaceMap): WorkspaceMap {
+  return Object.fromEntries(
+    Object.entries(snapshot).map(([url, workspace]) => {
+      const tabs = workspace.tabs.map((tab) => {
+        const mine = live[url]?.tabs?.find((candidate) => candidate.id === tab.id)
+        if (!mine) return tab
+        return {
+          ...tab,
+          query: tab.query === redactSecrets(mine.query) ? mine.query : tab.query,
+          variables: tab.variables === redactSecrets(mine.variables) ? mine.variables : tab.variables,
+          results: tab.results ?? mine.results
+        }
+      })
+      return [url, { ...workspace, tabs }]
+    })
+  )
+}
+
+/** The same for history. */
+export function restoreHistory(snapshot: HistoryEntry[], live: HistoryEntry[]): HistoryEntry[] {
+  const originals = new Map(redactHistory(live).map((entry, index) => [JSON.stringify(entry), live[index]!]))
+  return snapshot.map((entry) => originals.get(JSON.stringify(entry)) ?? entry)
+}
+
 // --- Export and import ---
 
 /** Prepares one stored value for an export file: no bearer tokens, no results, no named credentials. */

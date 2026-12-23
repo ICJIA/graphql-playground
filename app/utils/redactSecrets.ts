@@ -1,4 +1,4 @@
-import { parse } from 'graphql'
+import { Kind, parse, parseValue } from 'graphql'
 
 const REDACTED = '"[redacted]"'
 const SECRET_NAME =
@@ -15,9 +15,9 @@ const EMBEDDED_CODE = /^\s*([{[#]|(query|mutation|subscription|fragment)\b)/
 const MAX_DEPTH = 5
 
 /** Where a value may start, whatever surrounds it: after `name:`, `\"name\":` or `$name: Type =`. */
-const LOOSE_NAME = /\$(\w+)\s*:[\w![\]\s]+=\s*|(?<![\w$-])([\w-]+)\\*["']?\s*:\s*/g
-/** A literal, possibly cut short: a string, list, object or number, or a word that lost its opening quote. */
-const LOOSE_VALUE = /\\*"(?:[^"\\\n]|\\.)*"?|'[^'\n]*'?|\[[^\]\n]*\]?|\{[^}\n]*\}?|-?\d[\w.+-]*|[^\s"',:[\]{}()$]+\\*"/y
+const LOOSE_NAME = /\$(\w+)\s*:[\w![\]\s]+=[\s#]*|(?<![\w$-])([\w-]+)\\*["']?\s*:[\s#]*/g
+/** A string or number, possibly cut short, or a word that lost its opening quote. */
+const LOOSE_VALUE = /\\*"(?:[^"\\\n]|\\.)*"?|'[^'\n]*'?|-?\d[\w.+-]*|[^\s"',:[\]{}()$]+\\*"/y
 
 const isSecretName = (name: string) => SECRET_NAME.test(name) && !PAGINATION_TOKEN.test(name)
 
@@ -29,6 +29,18 @@ function matchAt(pattern: RegExp, text: string, index: number): RegExpExecArray 
 function lineEnd(text: string, start: number): number {
   const end = text.indexOf('\n', start)
   return end === -1 ? text.length : end
+}
+
+/** Returns the end of a run of comment lines, so that a value spread over several is read whole. */
+function commentEnd(text: string, start: number): number {
+  let end = lineEnd(text, start)
+  let next = end
+  while (next < text.length) {
+    if (text[next] === '#') end = next = lineEnd(text, next)
+    else if (/\s/.test(text[next]!)) next++
+    else break
+  }
+  return end
 }
 
 /** Skips what GraphQL ignores between tokens: white space, commas and comments. */
@@ -97,9 +109,21 @@ function readValue(text: string, start: number, name: string): number {
   return text.length
 }
 
-function parseString(source: string): unknown {
+function parseJson(text: string): unknown {
   try {
-    return JSON.parse(source)
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** Decodes a quoted string as JSON or, failing that, as GraphQL, which allows tabs and `\u{…}`. */
+function decodeString(source: string): string | undefined {
+  const json = parseJson(source)
+  if (typeof json === 'string') return json
+  try {
+    const node = parseValue(source, { noLocation: true })
+    return node.kind === Kind.STRING ? node.value : undefined
   } catch {
     return undefined
   }
@@ -110,8 +134,9 @@ function redactEmbedded(source: string, closed: boolean, depth: number): string 
   const isBlock = source.startsWith('"""')
   const inner = isBlock
     ? source.slice(3, closed ? -3 : undefined).replaceAll('\\"""', '"""')
-    : parseString(closed ? source : `${source}"`)
-  if (typeof inner !== 'string' || !EMBEDDED_CODE.test(inner)) return source
+    : decodeString(closed ? source : `${source}"`)
+  if (inner === undefined) return redactLoosely(source)
+  if (!EMBEDDED_CODE.test(inner)) return source
   if (depth >= MAX_DEPTH) return REDACTED
 
   const redacted = redactSecrets(inner, depth + 1)
@@ -129,17 +154,20 @@ function redactLoosely(text: string): string {
     const name = match[1] ?? match[2]!
     const start = match.index + match[0].length
     if (start < copied || !isSecretName(name)) continue
-    const value = matchAt(LOOSE_VALUE, text, start)?.[0]
-    if (!value || (/^-?\d/.test(value) && AMOUNT.test(name))) continue
+    const value = matchAt(LOOSE_VALUE, text, start)?.[0] ?? ''
+    if (/^-?\d/.test(value) && AMOUNT.test(name)) continue
+    const isNested = text[start] === '[' || text[start] === '{' || text.startsWith('"""', start)
+    const end = isNested ? readValue(text, start, name) : start + value.length
+    if (end === start) continue
     out += text.slice(copied, start) + REDACTED
-    copied = start + value.length
+    copied = end
   }
   return out + text.slice(copied)
 }
 
 /** True for a complete JSON value or GraphQL document. */
 function isWellFormed(text: string): boolean {
-  if (parseString(text) !== undefined) return true
+  if (parseJson(text) !== undefined) return true
   try {
     parse(text, { noLocation: true })
     return true
@@ -182,7 +210,7 @@ export function redactSecrets(text: string, depth = 0): string {
     const char = text[i]!
 
     if (char === '#') {
-      copyTo(lineEnd(text, i))
+      copyTo(commentEnd(text, i))
     } else if (char === '"') {
       const { end, closed } = readString(text, i)
       const source = text.slice(i, end)

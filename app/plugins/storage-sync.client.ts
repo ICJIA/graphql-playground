@@ -3,9 +3,16 @@ import { playgroundConfig } from '~~/playground.config'
 /**
  * Client-only plugin that synchronizes Pinia store state across browser tabs
  * by listening for `storage` events fired when another tab writes to localStorage.
+ * At startup it also rewrites what version 1.2.0 saved in session-only mode, which
+ * still held results and credentials.
  */
 export default defineNuxtPlugin(() => {
   const keys = playgroundConfig.storageKeys
+
+  if (getTokenStorageMode() === 'session') {
+    useWorkspaceStore().persist()
+    persistHistory()
+  }
 
   window.addEventListener('storage', (event: StorageEvent) => {
     // Only react to keys we own

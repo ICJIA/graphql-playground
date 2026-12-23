@@ -276,7 +276,6 @@ export default defineEventHandler(async (event) => {
       statusCode: 400,
       reason: 'not_graphql_path',
       hostname: parsedUrl.hostname,
-      endpoint: parsedUrl.pathname,
       ip: clientIP
     })
     throw createError({

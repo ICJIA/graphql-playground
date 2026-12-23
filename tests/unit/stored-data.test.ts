@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { useEndpointsStore } from '../../app/stores/endpoints'
 import { useWorkspaceStore } from '../../app/stores/workspace'
 import { persistHistory, syncHistoryFromStorage, useHistory } from '../../app/composables/useHistory'
+import { getTokenStorageMode } from '../../app/utils/storage'
 import { parseImport, sanitizeForExport } from '../../app/utils/storedData'
 import { playgroundConfig } from '../../playground.config'
 
@@ -49,6 +50,47 @@ describe('session-only mode', () => {
     localStorage.setItem(keys.settings, JSON.stringify(settings))
     persistHistory()
     expect(localStorage.getItem(keys.history)).not.toMatch(SECRETS)
+  })
+})
+
+describe('session-only mode with older data and other browser tabs', () => {
+  const history = [{ query: tab.query, variables: tab.variables, timestamp: '2026-01-01T00:00:00Z', endpoint: url }]
+
+  it('scrubs at startup what version 1.2.0 saved in this mode', async () => {
+    localStorage.setItem(keys.settings, JSON.stringify(settings))
+    localStorage.setItem(keys.workspaces, JSON.stringify(workspaces))
+    localStorage.setItem(keys.history, JSON.stringify(history))
+    syncHistoryFromStorage()
+    Object.assign(globalThis, {
+      defineNuxtPlugin: (setup: () => void) => setup,
+      getTokenStorageMode,
+      persistHistory,
+      useWorkspaceStore
+    })
+    const plugin = (await import('../../app/plugins/storage-sync.client')).default as unknown as () => void
+    plugin()
+    expect(Object.values({ ...localStorage }).join()).not.toMatch(SECRETS)
+    expect(localStorage.getItem(keys.workspaces)).toContain('ann')
+  })
+
+  it('keeps live results and credentials when another tab saves a redacted copy', () => {
+    localStorage.setItem(keys.settings, JSON.stringify(settings))
+    const store = useWorkspaceStore()
+    store.workspaces = structuredClone(workspaces)
+    useHistory().history.value = structuredClone(history)
+    store.persist()
+    persistHistory()
+
+    store.syncFromStorage()
+    syncHistoryFromStorage()
+    expect(store.workspaces[url]!.tabs[0]).toEqual(tab)
+    expect(useHistory().history.value).toEqual(history)
+
+    const edited = JSON.parse(localStorage.getItem(keys.workspaces)!)
+    edited[url].tabs[0].query = '{ edited }'
+    localStorage.setItem(keys.workspaces, JSON.stringify(edited))
+    store.syncFromStorage()
+    expect(store.workspaces[url]!.tabs[0]).toEqual({ ...tab, query: '{ edited }' })
   })
 })
 

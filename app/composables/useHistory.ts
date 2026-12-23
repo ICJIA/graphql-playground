@@ -1,7 +1,7 @@
 // app/composables/useHistory.ts
 import { playgroundConfig } from '~~/playground.config'
 import { getTokenStorageMode } from '~/utils/storage'
-import { normalizeHistory, redactHistory } from '~/utils/storedData'
+import { normalizeHistory, redactHistory, restoreHistory } from '~/utils/storedData'
 
 /** Represents a single query history entry with its query text, variables, timestamp, and target endpoint. */
 export interface HistoryEntry {
@@ -74,5 +74,6 @@ export function useHistory() {
 
 /** Reloads history from localStorage (used for cross-tab synchronization). */
 export function syncHistoryFromStorage() {
-  history.value = loadHistory()
+  const saved = loadHistory()
+  history.value = getTokenStorageMode() === 'session' ? restoreHistory(saved, history.value) : saved
 }

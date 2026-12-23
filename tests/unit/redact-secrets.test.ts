@@ -25,6 +25,16 @@ describe('redactSecrets', () => {
       '{"in": [{"client_secret": "[redacted]", "id": 3}]}'
     ],
     ['JSON in a string', '{"body": "{\\"password\\":\\"LEAK\\"}"}', '{"body": "{\\"password\\":\\"[redacted]\\"}"}'],
+    [
+      'JSON in a string with a tab',
+      '{ a(b: "{\\"token\\":\t\\"LEAK\\"}") }',
+      '{ a(b: "{\\"token\\":\\t\\"[redacted]\\"}") }'
+    ],
+    [
+      'JSON in a string with a GraphQL escape',
+      '{ a(b: "{\\"n\\u{22}:1,\\"token\\":\\"LEAK\\"}") }',
+      '{ a(b: "{\\"n\\":1,\\"token\\":\\"[redacted]\\"}") }'
+    ],
     ['a block string', lines('{ a(password: """LEAK', '"LEAK""") { id } }'), '{ a(password: "[redacted]") { id } }'],
     [
       'code in a block string',
@@ -60,6 +70,21 @@ describe('redactSecrets', () => {
       'comments around the colon',
       lines('{ a(token # or ]', ': # "', ' "LEAK", id: 3) }'),
       lines('{ a(token # or ]', ': # "', ' "[redacted]", id: 3) }')
+    ],
+    [
+      'a block string in a comment',
+      lines('# token: """a "b"', '# LEAK"""', '{ a }'),
+      lines('# token: "[redacted]"', '{ a }')
+    ],
+    [
+      'a nested list in a comment',
+      lines('# tokens: [["a"], "LEAK"]', '{ a }'),
+      lines('# tokens: "[redacted]"', '{ a }')
+    ],
+    [
+      'a value on the next comment line',
+      lines('# password:', '#   "LEAK"', '{ a }'),
+      lines('# password:', '#   "[redacted]"', '{ a }')
     ],
     [
       'a comment in a list',
