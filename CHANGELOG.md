@@ -9,6 +9,18 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [1.4.1] - 2026-12-23
+
+### Security
+- **`yarn audit` reports 0 advisories**, down from 24 high, 6 moderate and 1 low, all in build and test packages. `tar` and `glob` are held at patched versions, and `happy-dom` moves to 21
+
+### Changed
+- `@nuxtjs/robots` and `@nuxtjs/sitemap` replace `@nuxtjs/seo`, whose other modules were unused
+
+### Fixed
+- The browser tab title no longer ends in `| %siteName`
+- The canonical link is the full address instead of `/`
+
 ## [1.4.0] - 2026-12-23
 
 ### Added
