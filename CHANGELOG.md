@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [2.0.2] - 2026-12-23
+
+### Security
+- **A mutation could pass the read-only check inside the endpoint URL** (`/graphql?query=mutation…`), which some servers run instead of the request body. The proxy refuses endpoint URLs that carry a GraphQL request. Other parameters, such as an API key, still work
+
 ## [2.0.1] - 2026-12-23
 
 ### Fixed
