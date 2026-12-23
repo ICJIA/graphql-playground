@@ -177,6 +177,12 @@ describe('handler', () => {
     await expect(send('mutation { a')).rejects.toMatchObject({ statusCode: 400 })
   })
 
+  it('refuses a mutation in the endpoint URL next to a query in the body', async () => {
+    lookup.mockResolvedValue([{ address: '8.8.8.8' }])
+    const endpoint = 'https://api.example/graphql?query=mutation{a}'
+    await expect(handler({ headers: origin, body: { endpoint, query } })).rejects.toMatchObject({ statusCode: 400 })
+  })
+
   it('never logs a rejected URL, which may hold a pasted secret', async () => {
     await expect(handler({ headers: origin, body: { endpoint: 'sk-secret-value', query } })).rejects.toMatchObject({
       statusCode: 400

@@ -106,7 +106,7 @@ The default GraphQL Playground (Prisma v1.7) and GraphiQL ship embedded with you
 | Quick-start guide | No | Yes — example endpoints and keyboard shortcuts on launch, re-openable via status bar |
 | Modern UI framework | Custom CSS | Nuxt UI 4 component library |
 | Theme | Legacy dark theme | Modern dark theme with Tailwind CSS v4 |
-| Test suite | None | 391 tests (unit, component, API) via Vitest |
+| Test suite | None | 394 tests (unit, component, API) via Vitest |
 
 ---
 
@@ -260,7 +260,7 @@ The build outputs to `.output/` and includes both the static SPA and the Netlify
 
 ### Run tests
 
-The project includes 391 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
+The project includes 394 tests across unit, component, and API categories using [Vitest](https://vitest.dev/) 4.x.
 
 ```bash
 # Run all tests
@@ -277,7 +277,7 @@ yarn test:watch
 | `tests/unit/useGraphQL.test.ts` | 23 | Query execution, cancelling, operation choice, response details, result storage, variable parsing (valid/invalid JSON), bearer token headers, error handling, history recording, isExecuting lifecycle |
 | `tests/unit/custom-headers.test.ts` | 9 | Which headers are forwarded, where their values are stored, export and import, renaming endpoints, operation names |
 | `tests/unit/useEndpointPrompt.test.ts` | 1 | The message shown when no endpoint is connected, and its sample buttons |
-| `tests/unit/read-only.test.ts` | 3 | Refusing mutations, subscriptions and text that does not parse |
+| `tests/unit/read-only.test.ts` | 5 | Refusing mutations, subscriptions and text that does not parse |
 | `tests/unit/useSchema.test.ts` | 20 | Schema introspection, SDL generation, type counting, computed types, abort handling, exponential backoff retry, endpoint change guards, toast notifications |
 | `tests/unit/storage-safety.test.ts` | 6 | localStorage quota handling (safePersist), cross-tab synchronization (syncFromStorage for endpoints, workspaces, settings) |
 | `tests/unit/useHistory.test.ts` | 7 | History CRUD, entry limits, localStorage sync, clear |
@@ -286,7 +286,7 @@ yarn test:watch
 | `tests/unit/stored-data.test.ts` | 15 | Session-only storage, clean-up of older data, several browser tabs, damaged storage, export and import validation |
 | `tests/unit/security-headers.test.ts` | 2 | Content Security Policy script hashes and fixed security headers |
 | `tests/api/graphql-proxy.test.ts` | 66 | SSRF blocking (IPv4, IPv6, IPv6-mapped, link-local/metadata, DNS resolution), CRLF header injection, header sanitization, origin validation, URL checks, shell escape for CURL copy, resource limits, **bearer token security** (token forwarding, header stripping, cookie/host/IP-spoof prevention, HTTPS enforcement) |
-| `tests/api/proxy-handler.test.ts` | 25 | The real request handler and upstream client against local servers: origin checks, SSRF gaps, redirects, cut-off and trickling responses, decompression limits, logging |
+| `tests/api/proxy-handler.test.ts` | 26 | The real request handler and upstream client against local servers: origin checks, SSRF gaps, redirects, cut-off and trickling responses, decompression limits, logging |
 | `tests/components/WelcomeGuide.test.ts` | 9 | Rendering, example endpoints, manual endpoint option, emit events, content, modal prop styling |
 | `tests/unit/seo.test.ts` | 32 | SEO asset validation (OG image PNG integrity, file sizes), meta tag coverage (OG, Twitter Card, theme-color, author, keywords), link tags (canonical, favicon), robots and sitemap module config, HTML attributes |
 | `tests/components/ToolbarActions.test.ts` | 2 | Copy CURL copies queries and refuses mutations |
@@ -523,7 +523,7 @@ The serverless proxy at `/api/graphql-proxy` includes multiple security measures
 | Protection | Description |
 |------------|-------------|
 | **Origin validation** | In production the proxy accepts requests only from an allowlisted origin or from the host that served the app (so deploy previews work). This stops other websites from using it through a visitor's browser. It is not authentication: `curl` can send any `Origin` header. |
-| **Read-only** | Since 2.0.0, every document is parsed, and refused with a `403` if it holds a mutation or subscription, or with a `400` if it does not parse. This is enforced in the proxy, so skipping the page does not avoid it. Copy CURL refuses the same documents. It cannot stop an API that changes data in response to a *query*, or someone who contacts the API directly. |
+| **Read-only** | Since 2.0.0, every document is parsed, and refused with a `403` if it holds a mutation or subscription, or with a `400` if it does not parse. An endpoint URL that carries a request of its own (`?query=`) is refused too. This is enforced in the proxy, so skipping the page does not avoid it. Copy CURL refuses the same documents. It cannot stop an API that changes data in response to a *query*, or someone who contacts the API directly. |
 | **GraphQL path check** | The target endpoint URL must contain `graphql` in the path. This prevents the proxy from being used as a general-purpose HTTP relay. |
 | **HTTPS enforcement** | In production, only HTTPS endpoints are allowed. HTTP is permitted in development only. |
 | **SSRF protection** | Only public unicast addresses are allowed. Every IPv4 range in the IANA special-purpose registry is blocked (loopback, private, link-local and cloud metadata, carrier-grade NAT, multicast, reserved), as is every IPv6 address outside `2000::/3` and those that embed an IPv4 address (IPv4-mapped, NAT64, 6to4). A hostname is refused if *any* address it resolves to is blocked. |
@@ -693,7 +693,7 @@ graphql-playground/
 | [Pinia](https://pinia.vuejs.org) | 3.x | State management with localStorage persistence |
 | [splitpanes](https://antoniandre.github.io/splitpanes/) | 4.x | Resizable split pane layout |
 | [Nitro](https://nitro.build) | 2.14.x | Server engine (powers the proxy function) |
-| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (391 tests) |
+| [Vitest](https://vitest.dev) | 4.x | Unit, component, and API testing (394 tests) |
 | [ESLint](https://eslint.org) | 10.x | Linting via [@nuxt/eslint](https://eslint.nuxt.com/) with Prettier integration |
 | [Prettier](https://prettier.io) | 3.x | Code formatting (no semis, single quotes, 120 char width) |
 | [Netlify](https://www.netlify.com) | — | Hosting (static files + serverless functions) |

@@ -11,7 +11,7 @@
 
 import { lookup } from 'node:dns/promises'
 import { playgroundConfig } from '../../playground.config'
-import { findQueryProblem } from '../../shared/utils/readOnly'
+import { findQueryProblem, hasRequestInUrl } from '../../shared/utils/readOnly'
 import { pinnedRequest, UpstreamError } from '../utils/pinned-request'
 import { getRequestOrigin, isAllowedOrigin, isPrivateIP, sanitizeHeaders, unbracketHost } from '../utils/proxy-security'
 
@@ -290,6 +290,20 @@ export default defineEventHandler(async (event) => {
       statusCode,
       // A syntax message can quote the query, and a status line cannot hold every character
       statusMessage: problem.reason === 'syntax' ? 'The query has a syntax error' : problem.message
+    })
+  }
+
+  if (hasRequestInUrl(parsedUrl)) {
+    logProxyRequest({
+      status: 'blocked',
+      statusCode: 400,
+      reason: 'query_in_url',
+      hostname: parsedUrl.hostname,
+      ip: clientIP
+    })
+    throw createError({
+      statusCode: 400,
+      statusMessage: 'The endpoint URL must not contain a GraphQL request, such as ?query='
     })
   }
 

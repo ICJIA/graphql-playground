@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { getIntrospectionQuery } from 'graphql'
 import { playgroundConfig } from '../../playground.config'
-import { findQueryProblem } from '../../shared/utils/readOnly'
+import { findQueryProblem, hasRequestInUrl } from '../../shared/utils/readOnly'
 
 const reason = (query: string) => findQueryProblem(query)?.reason
 
@@ -33,5 +33,20 @@ describe('findQueryProblem', () => {
     for (const query of ['', 'MUTATION { a }', 'mutation { a', '{ a } mutation', '{'.repeat(50_000)]) {
       expect(reason(query), query.slice(0, 20)).toBe('syntax')
     }
+  })
+})
+
+describe('hasRequestInUrl', () => {
+  const check = (search: string) => hasRequestInUrl(new URL(`https://api.example/graphql${search}`))
+
+  it('finds a request in the URL, however the name is written', () => {
+    const searches = ['?query=mutation{a}', '?key=1&QUERY=x', '?%71uery=x', '?query[]=x', '?query[a]=x', '?+query=x']
+    searches.push('?operationName=B', '?variables={}', '?extensions={}', '?documentId=1', '?doc_id=1', '?query')
+    for (const search of searches) expect(check(search), search).toBe(true)
+  })
+
+  it('leaves other parameters alone', () => {
+    for (const search of ['', '?key=abc', '?api_key=query', '?version=2&env=prod'])
+      expect(check(search), search).toBe(false)
   })
 })
