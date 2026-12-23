@@ -9,6 +9,11 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [2.0.1] - 2026-12-23
+
+### Fixed
+- **Copy CURL refuses mutations and subscriptions too**, as well as queries with a syntax error, and leaves the clipboard alone
+
 ## [2.0.0] - 2026-12-23
 
 ### Changed
