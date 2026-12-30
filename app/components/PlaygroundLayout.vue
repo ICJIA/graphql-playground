@@ -28,7 +28,7 @@
 
       <!-- Main content: split panes -->
       <div class="flex-1 overflow-hidden relative">
-        <Splitpanes ref="panes" class="default-theme h-full" @ready="describeDivider" @resize="describeDivider">
+        <Splitpanes ref="panes" class="default-theme h-full" @ready="describeDivider" @resize="describeDivider" @resized="describeDivider">
           <Pane :size="50" :min-size="25">
             <div class="h-full flex flex-col bg-gray-900 relative">
               <div class="flex items-center justify-end gap-1 px-2 py-1 border-b border-gray-800">

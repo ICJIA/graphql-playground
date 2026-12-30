@@ -35,8 +35,8 @@ body {
   outline: 2px solid #00DC82 !important;
   outline-offset: 2px !important;
 }
-textarea:focus-visible,
-.splitpanes__splitter:focus-visible {
+textarea:focus-visible:not(.cm-content),
+.splitpanes__splitter:focus-visible:not(.cm-content) {
   outline-offset: -2px !important;
 }
 
