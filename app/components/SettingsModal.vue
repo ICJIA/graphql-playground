@@ -22,7 +22,7 @@
               aria-label="Larger text"
               @click="adjustFontSize(1)"
             />
-            <span class="text-xs text-gray-500 ml-2">px</span>
+            <span class="text-xs text-gray-400 ml-2">px</span>
           </div>
         </div>
 
@@ -43,7 +43,7 @@
               @click="toggleTokenStorage"
             />
           </div>
-          <p class="text-xs text-gray-500 leading-relaxed">
+          <p class="text-xs text-gray-400 leading-relaxed">
             <span v-if="settingsStore.settings.tokenStorage === 'session'">
               Bearer tokens and header values are kept for this browser tab only and cleared when you close it. Results
               are not saved, and values named like credentials (password, token, apiKey) are redacted in saved queries,

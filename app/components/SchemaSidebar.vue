@@ -74,6 +74,7 @@
           <UInput
             v-model="search"
             placeholder="Search types, fields..."
+            aria-label="Search types and fields"
             icon="i-lucide-search"
             size="sm"
             class="flex-1"

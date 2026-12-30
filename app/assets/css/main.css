@@ -20,6 +20,26 @@ body {
   color: #9ca3af !important;
 }
 
+/* Hint text in empty fields: Nuxt UI's own is 3.7:1 here, AA asks for 4.5:1 */
+::placeholder {
+  color: #9ca3af !important;
+  opacity: 1;
+}
+
+/*
+ * Keyboard focus. Nuxt UI draws a ring at 25% strength, about 1.7:1 on this
+ * background; WCAG 2.1 AA (1.4.11) asks for 3:1. The gap keeps the ring apart
+ * from buttons that are green themselves. The code editors show a caret.
+ */
+:focus-visible:not(.cm-content) {
+  outline: 2px solid #00DC82 !important;
+  outline-offset: 2px !important;
+}
+textarea:focus-visible:not(.cm-content),
+.splitpanes__splitter:focus-visible:not(.cm-content) {
+  outline-offset: -2px !important;
+}
+
 /*
  * High-contrast Nuxt-green (#00DC82) for ghost/link buttons.
  * WCAG AA: #00DC82 on #030712 = 10.2:1 contrast ratio.

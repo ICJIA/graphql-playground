@@ -9,6 +9,14 @@ This project follows [Semantic Versioning](https://semver.org/):
 
 ---
 
+## [2.0.3] - 2026-12-30
+
+### Fixed
+- **Keyboard focus is easy to see**: a solid green ring in place of a faint one, which was about 1.7:1 against the background (WCAG 2.1 AA asks for 3:1)
+- **Hint text in empty fields, and the small print in Settings, is lighter** (3.7:1 and 4.0:1 before, 4.5:1 is the minimum)
+- **The divider between the query and the results says its name and position** to screen readers; it can be moved with the arrow keys
+- The endpoint menu's name includes the endpoint that is shown, and the address field and schema search have names of their own
+
 ## [2.0.2] - 2026-12-23
 
 ### Security
