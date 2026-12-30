@@ -28,7 +28,7 @@
 
       <!-- Main content: split panes -->
       <div class="flex-1 overflow-hidden relative">
-        <Splitpanes class="default-theme h-full">
+        <Splitpanes ref="panes" class="default-theme h-full" @ready="describeDivider" @resize="describeDivider">
           <Pane :size="50" :min-size="25">
             <div class="h-full flex flex-col bg-gray-900 relative">
               <div class="flex items-center justify-end gap-1 px-2 py-1 border-b border-gray-800">
@@ -166,6 +166,19 @@ const settingsOpen = ref(false)
 const endpointSelector = ref()
 const forceQuickstart = ref(false)
 const isPlaygroundShown = computed(() => Boolean(endpointsStore.activeEndpoint) && !forceQuickstart.value)
+
+/**
+ * The divider can be moved with the arrow keys, so it has to say where it is
+ * (WCAG 4.1.2). splitpanes gives it a role and no name or value.
+ */
+const panes = ref<{ $el: HTMLElement } | null>(null)
+function describeDivider(event?: { panes?: { size: number }[] }) {
+  const divider = panes.value?.$el.querySelector('.splitpanes__splitter')
+  divider?.setAttribute('aria-label', 'Width of the query editor, in percent')
+  divider?.setAttribute('aria-valuemin', '25')
+  divider?.setAttribute('aria-valuemax', '75')
+  divider?.setAttribute('aria-valuenow', String(Math.round(event?.panes?.[0]?.size ?? 50)))
+}
 
 // Check for ?quickstart=true URL parameter — forces the welcome guide to show
 onMounted(() => {

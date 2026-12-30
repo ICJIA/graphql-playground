@@ -1,6 +1,6 @@
 <!-- app/components/QueryEditor.vue -->
 <template>
-  <div ref="editorContainer" class="h-full w-full overflow-hidden bg-gray-900" aria-label="GraphQL query editor" />
+  <div ref="editorContainer" class="h-full w-full overflow-hidden bg-gray-900" />
 </template>
 
 <script setup lang="ts">

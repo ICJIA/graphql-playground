@@ -10,7 +10,7 @@
         value-key="value"
         class="flex-1 min-w-0"
         placeholder="Select an endpoint..."
-        aria-label="Endpoint"
+        :aria-label="endpointName"
         @update:model-value="onSelectEndpoint"
       />
       <UButton
@@ -21,7 +21,7 @@
         aria-label="Add endpoint"
         @click="startEditing"
       />
-      <UDropdownMenu v-if="endpointsStore.activeEndpointData" :items="manageItems">
+      <UDropdownMenu v-if="endpointsStore.activeEndpointData" :items="manageItems" :modal="false">
         <UButton
           icon="i-lucide-ellipsis-vertical"
           variant="ghost"
@@ -38,6 +38,7 @@
         v-model="newUrl"
         placeholder="Enter GraphQL endpoint URL (e.g., https://api.example.com/graphql)"
         class="flex-1"
+        aria-label="GraphQL endpoint URL"
         :color="urlError ? 'error' : undefined"
         @keydown.enter="connectToEndpoint"
       />
@@ -102,6 +103,12 @@ const endpointOptions = computed(() =>
     value: ep.url
   }))
 )
+
+// The name has to hold the text that is shown, for people who speak it (WCAG 2.5.3)
+const endpointName = computed(() => {
+  const shown = endpointOptions.value.find((option) => option.value === selectedUrl.value)?.label
+  return shown ? `Endpoint: ${shown}` : 'Select an endpoint...'
+})
 
 const renameOpen = ref(false)
 const deleteOpen = ref(false)

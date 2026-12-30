@@ -15,7 +15,7 @@
         class="btn-link-green"
         @click="copyResults"
       />
-      <UDropdownMenu :items="exportItems">
+      <UDropdownMenu :items="exportItems" :modal="false">
         <UButton
           label="Download"
           icon="i-lucide-download"
